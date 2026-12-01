@@ -520,6 +520,36 @@ const FitUI = (() => {
   let splitMode = false;   // 在裁剪会话基础上叠加拆切点编辑（S/E 裁首尾 + C 切点）
   let _cutSeq = 0;         // 切点 id 计数（仅 UI 标记用）
   let cropHandles = null;   // { s: marker, e: marker } Leaflet 可拖端点
+  const MAP_PALETTE = ['#fc4c02', '#00b3a4', '#3b82f6', '#a855f7', '#f59e0b', '#ec4899', '#10b981', '#6366f1'];
+  // 单文件内存在大断点(≥60s)时拆成同色多段折线，避免地图跨断点拉出一条直线假轨迹
+  function splitTrackByGap(pts, gapSec = 60) {
+    if (!pts || pts.length < 2) return pts && pts.length ? [pts] : [];
+    const out = [];
+    let cur = [pts[0]];
+    for (let i = 1; i < pts.length; i++) {
+      const prevTs = pts[i - 1].ts, curTs = pts[i].ts;
+      if (prevTs != null && curTs != null && curTs - prevTs >= gapSec) {
+        out.push(cur);
+        cur = [];
+      }
+      cur.push(pts[i]);
+    }
+    if (cur.length) out.push(cur);
+    return out;
+  }
+  function buildMapTracks(bytesList) {
+    const tracks = [];
+    let ci = 0;
+    for (const b of bytesList) {
+      let pts; try { pts = FIT.trackPoints(b); } catch (e) { pts = []; }
+      if (!pts.length) continue;
+      const color = MAP_PALETTE[ci % MAP_PALETTE.length];
+      ci++;
+      for (const seg of splitTrackByGap(pts)) tracks.push({ latlngs: seg, color });
+    }
+    return tracks;
+  }
+
   function renderMap(bytesList) {
     const wrap = $('fitMapWrap');
     if (!wrap) return;
@@ -532,7 +562,7 @@ const FitUI = (() => {
     if (cropMode) { renderCropMap(); syncCropBtn(); return; }   // 非裁剪产物变化时也走裁剪渲染
     syncCropBtn();
     const src = bytesList || fitFiles.map(f => f.bytes);
-    const tracks = src.map(b => { try { return FIT.trackPoints(b); } catch (e) { return []; } }).filter(p => p.length);
+    const tracks = buildMapTracks(src);
     if (!tracks.length || typeof TrackMap === 'undefined' || !TrackMap.available()) {
       wrap.style.display = 'none';
       if (typeof TrackMap !== 'undefined') TrackMap.clear('fitMap');
@@ -542,7 +572,6 @@ const FitUI = (() => {
     TrackMap.show('fitMap', tracks);
     const st = TrackMap.state('fitMap');
     if (st) registerFs(st);   // 地图实例此刻才存在 → 注册全屏回调
-    if (st) registerFs(st);
   }
 
   // ---- 海拔剖面（内嵌卡片 + 全屏右下玻璃浮窗，与 GPX 同款交互）----
@@ -552,7 +581,11 @@ const FitUI = (() => {
     let pts; try { pts = FIT.trackPoints(f.bytes); } catch (e) { return null; }
     if (!pts || pts.length < 2) return null;
     let d = 0; const cum = [0];
-    for (let i = 1; i < pts.length; i++) { d += TrackMapDist(pts[i - 1], pts[i]); cum.push(d); }
+    for (let i = 1; i < pts.length; i++) {
+      const gap = pts[i].ts != null && pts[i - 1].ts != null && pts[i].ts - pts[i - 1].ts >= 60;
+      if (!gap) d += TrackMapDist(pts[i - 1], pts[i]);
+      cum.push(d);
+    }
     const totalKm = d / 1000;
     const hasEle = pts.some(p => p.ele != null);
     const NB = 400, step = Math.max(1, Math.floor(pts.length / NB));
@@ -563,7 +596,7 @@ const FitUI = (() => {
       prof.push({
         distKm: cum[i] / 1000, ele: lastEle, _lat: pts[i].lat, _lon: pts[i].lon,
         hr: pts[i].hr, cad: pts[i].cad, pw: pts[i].pw, spd: pts[i].spd,
-        temp: pts[i].temp, surface: pts[i].surface,
+        temp: pts[i].temp, surface: pts[i].surface, ts: pts[i].ts,
       });
     }
     const lastPt = pts[pts.length - 1];
@@ -571,28 +604,33 @@ const FitUI = (() => {
     prof.push({
       distKm: totalKm, ele: lastEle, _lat: lastPt.lat, _lon: lastPt.lon,
       hr: lastPt.hr, cad: lastPt.cad, pw: lastPt.pw, spd: lastPt.spd,
-      temp: lastPt.temp, surface: lastPt.surface,
+      temp: lastPt.temp, surface: lastPt.surface, ts: lastPt.ts,
     });
     // 爬升/下降：优先尊重官方码表气压计真实统计（如 3166m），否则按 1m 阈值累积法实算（与 gpx.js 对齐）
     let gain = f && f.sum ? f.sum.elevGain : null;
     let loss = f && f.sum ? f.sum.elevLoss : null;
     if (gain == null || loss == null) {
-      gain = 0; loss = 0; let pending = 0, prev = null;
+      gain = 0; loss = 0; let pending = 0, prev = null, prevTs = null;
       for (const p of pts) {
         if (p.ele == null) continue;
+        if (prev != null && p.ts != null && prevTs != null && p.ts - prevTs > 60) {
+          pending = 0; prev = p.ele; prevTs = p.ts; continue;
+        }
         if (prev != null) {
           pending += p.ele - prev;
           if (pending >= 1) { gain += pending; pending = 0; }
           else if (pending <= -1) { loss += -pending; pending = 0; }
         }
         prev = p.ele;
+        if (p.ts != null) prevTs = p.ts;
       }
       gain = Math.round(gain); loss = Math.round(loss);
     }
-    // 坡度（%）：相邻采样点的海拔差 / 水平距离；距离过近的点跳过（噪声）
+    // 坡度（%）：相邻采样点的海拔差 / 水平距离；跨大断点或距离过近的点跳过
     for (let i = 0; i < prof.length; i++) {
       const a = prof[i], b = prof[i + 1];
       if (!a || !b || a.ele == null || b.ele == null) { if (a) a.grade = null; continue; }
+      if (a.ts != null && b.ts != null && b.ts - a.ts >= 60) { a.grade = null; continue; }
       const dm = (b.distKm - a.distKm) * 1000;
       a.grade = dm > 8 ? ((b.ele - a.ele) / dm) * 100 : null;
     }
@@ -1096,7 +1134,7 @@ const FitUI = (() => {
     };
     st.fsRenderer = (map, _el, _extra, opts) => {
       if (!cropMode || !crop) {
-        const tracks = fitFiles.map(f => { try { return FIT.trackPoints(f.bytes); } catch (e) { return []; } }).filter(p => p.length);
+        const tracks = buildMapTracks(fitFiles.map(f => f.bytes));
         if (tracks.length) { st.fsLayers = TrackMap.drawOn(map, tracks, { fit: opts?.fit !== false }); }
         mountFsProfileFloat(st, map);
         return;

@@ -6,6 +6,20 @@
 
 ---
 
+## 3.0.1 (2026-12-01)
+
+> 修复大断点 FIT 文件合并、跨设备距离续算与地图/剖面断点展示。
+
+### 更新点
+- `www/fit.js` `combine` / `coalesceSameTs`：融合同文件同时间戳拆写的多条 `record`（保留手机/手表分条写出的 GPS 与海拔），按 `≥ 60s` 断点切分子段再排序去重合并，支持跨断点嵌插与子段镜像去重；先采样去重再算 `shift` 避免非重叠尾段误顺延；按段写入 `event`（`start`/`stop`/`stop_all`）、分段 `lap` 与 `session.num_laps`。
+- `www/fit.js` `rewriteDistanceContinuous` / `distanceMeters` / `addEnhancedAltitude` / `parse`：缺失/无效 `distance` 段按段内 GPS 增量续算并补 field 5，屏蔽单点 `distance=0` 毛刺防双倍计入；修正 field 78 与压缩时间戳 field 253 的 `base` 为 `uint32(6)`。
+- `www/fit-ui.js`：`renderMap` / `fsRenderer` 按 `≥ 60s` 断点拆分同色折线；`eleProfileData` 跨断点不累加直线跳变距离与坡度。
+
+### 验证
+- `fit-selftest` 175 / `ui-selftest` 67 / `gpx-selftest` 42 全绿；`release-check.sh` 14 项审查通过。
+
+---
+
 ## 3.0.0 (2026-11-26)
 
 > 全局 UI 一致性、模型选择对齐家族口径、AI 教练工具取数、高铁中转余票。

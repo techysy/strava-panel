@@ -97,6 +97,25 @@ console.log('\n[3] 裁剪工具条里程单位（曾显示 9070.0 km / 实际 4.
   }
 }
 
+console.log('\n[3.5] 大断点轨迹拆段（避免地图跨断点连成直线）');
+{
+  const uiSrc = read('../www/fit-ui.js');
+  const m = uiSrc.match(/function splitTrackByGap\(pts, gapSec = 60\) \{[\s\S]*?\n  \}/);
+  ok(!!m, '找到 splitTrackByGap 实现');
+  if (m) {
+    const fn = new Function(m[0] + '\nreturn splitTrackByGap;');
+    const splitTrackByGap = fn();
+    const pts = [
+      { lat: 30, lon: 120, ts: 1000 },
+      { lat: 30.001, lon: 120, ts: 1001 },
+      { lat: 30.05, lon: 120.05, ts: 2000 },
+      { lat: 30.051, lon: 120.05, ts: 2001 },
+    ];
+    const segs = splitTrackByGap(pts, 60);
+    ok(segs.length === 2 && segs[0].length === 2 && segs[1].length === 2, '60s 以上大断点拆分为 2 条同色子段', segs.map(s => s.length));
+  }
+}
+
 console.log('\n[4] index.html 脚本顺序与引用');
 {
   const html = read('../www/index.html');

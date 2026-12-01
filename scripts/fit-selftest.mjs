@@ -312,6 +312,142 @@ ok(cTs[5] === 1000000100, '真实间隔保留：第二段起点=其原始开始�
   ok(cm.ascent === 0, '合并段间海拔差不计入爬升', cm.ascent);
 }
 
+// 大断点 FIT 合并：
+// 1) 主文件内部含大断点（停表 3600s），另一段记录正好落在断点中间时段 → 按真实时间顺序嵌插，不被顺延到最末段之后
+// 2) 部分重叠延伸进断点 → 去重后不误平移非重叠后半段
+// 3) 跨设备合并：主文件有 distance/power，次文件无 distance 且含大断点、无 field 78 → GPS 续算里程且 78 为 uint32(6)
+// 4) 子段镜像去重：单文件内一段与另一文件重复时只保留一份
+{
+  // (1) 主文件 A: t0..t4 (5 点) + 3600s 大断点 + t0+3605..t0+3609 (5 点)；次文件 B: t0+1500..t0+1504 (5 点)
+  const fA = buildFit({ points: 10, time: 1000000000, gapAt: 5, gapLen: 3600 });
+  const fB = buildFit({ points: 5, time: 1000001500 });
+  const r1 = FIT.combine([fA, fB]);
+  const p1 = FIT.parse(r1.bytes);
+  const recs1 = p1.messages.filter(m => m.type === 'data' && m.global === 20);
+  const ts1 = recs1.map(r => r.data[253]);
+  ok(p1.crcOk && readByOracle(r1.bytes).issues.filter(i => i.code === 'invalid_crc').length === 0, '大断点嵌插合并：CRC 与独立解析器均通过');
+  ok(r1.count === 15, '大断点嵌插合并：总点数 = 10+5 = 15', r1.count);
+  ok(ts1.every((v, i) => i === 0 || v > ts1[i - 1]), '大断点嵌插合并：时间戳严格递增', ts1);
+  ok(ts1[5] === 1000001500 && ts1[9] === 1000001504 && ts1[10] === 1000003605,
+    '大断点嵌插合并：中间文件保留原始时间插进断点中间（不被推到 A 末尾）', [ts1[5], ts1[9], ts1[10]]);
+  const ds1 = recs1.map(r => r.data[5]);
+  ok(ds1.every((v, i) => i === 0 || v >= ds1[i - 1]), '大断点嵌插合并：distance 流单调不减');
+  const sum1 = FIT.summarize(r1.bytes);
+  const fAPartsKm = FIT.split(fA, { mode: 'gap', gapSeconds: 60 }).reduce((s, b) => s + FIT.summarize(b).distanceKm, 0);
+  const expectKm1 = fAPartsKm + FIT.summarize(fB).distanceKm;
+  ok(Math.abs(sum1.distanceKm - expectKm1) < 0.01, '大断点嵌插合并：总里程 = 各连续段之和（跨断点不虚增）',
+    sum1.distanceKm.toFixed(3) + ' vs ' + expectKm1.toFixed(3));
+  ok(sum1.moveTime === 12, '大断点嵌插合并：移动时间排除两处大断点 (3×4=12s)', sum1.moveTime);
+  const laps1 = p1.messages.filter(m => m.type === 'data' && m.global === 19);
+  const sess1 = p1.messages.find(m => m.type === 'data' && m.global === 18);
+  const evts1 = p1.messages.filter(m => m.type === 'data' && m.global === 21);
+  ok(laps1.length === 3, '大断点嵌插合并：生成 3 个连续活动段 lap', laps1.length);
+  ok(sess1 && sess1.data[26] === 3, 'session.num_laps 与段数一致 (3)', sess1 && sess1.data[26]);
+  ok(evts1.length === 6 && evts1[0].data[1] === 0 && evts1[1].data[1] === 1 && evts1[5].data[1] === 4,
+    'event 成对写出 start(0)/stop(1)/stop_all(4)', evts1.map(e => e.data[1]));
+
+  // (2) 部分重叠延伸进断点：A=[0..9, 3600..3609], B=[5..14] → 5..9 去重，10..14 不被顺延
+  const fA2 = buildFit({ points: 20, time: 1000000000, gapAt: 10, gapLen: 3590 });
+  const fB2 = buildFit({ points: 10, time: 1000000005 });
+  const r2 = FIT.combine([fA2, fB2]);
+  const ts2 = FIT.parse(r2.bytes).messages.filter(m => m.type === 'data' && m.global === 20).map(r => r.data[253]);
+  ok(r2.deduped === 5 && r2.count === 25, '部分重叠进断点：去重 5 点、保留 25 点', [r2.deduped, r2.count]);
+  ok(ts2[10] === 1000000010 && ts2[14] === 1000000014 && ts2[15] === 1000003600,
+    '部分重叠进断点：去重后非重叠尾段不顺延，仍落在断点区间', [ts2[10], ts2[14], ts2[15]]);
+
+  // (3) 跨设备合并：B 无 distance 字段且含 300s 断点，A 有 distance
+  {
+    const hdr = 12, body = [];
+    const w = (v, n) => { for (let i = 0; i < n; i++) body.push(Math.floor(v / Math.pow(2, i * 8)) & 0xFF); };
+    const S32 = v => { const b = Buffer.alloc(4); b.writeInt32LE(v, 0); body.push(...b); };
+    body.push(0x40, 0, 0, 20, 0, 4, 253, 4, 0x86, 0, 4, 0x85, 1, 4, 0x85, 2, 2, 0x84);
+    let t = 1000002000;
+    for (let i = 0; i < 8; i++) {
+      if (i === 4) t += 300;
+      body.push(0x00);
+      w(t, 4);
+      S32(Math.round((30.0 + i * 0.001) * Math.pow(2, 31) / 180));
+      S32(Math.round(120.0 * Math.pow(2, 31) / 180));
+      w(1000, 2);
+      t += 1;
+    }
+    const total = hdr + body.length + 2, fNoDist = new Uint8Array(total);
+    fNoDist[0] = hdr; fNoDist[1] = 0x20;
+    const dv = new DataView(fNoDist.buffer);
+    dv.setUint16(2, 2140, true); dv.setUint32(4, body.length, true);
+    fNoDist[8] = 0x2E; fNoDist[9] = 0x46; fNoDist[10] = 0x49; fNoDist[11] = 0x54;
+    for (let i = 0; i < body.length; i++) fNoDist[hdr + i] = body[i];
+    dv.setUint16(hdr + body.length, FIT.crc16(fNoDist, 0, hdr + body.length), true);
+
+    const fWithDist = buildFit({ points: 5, time: 1000000000 });
+    const r3 = FIT.combine([fWithDist, fNoDist]);
+    const p3 = FIT.parse(r3.bytes);
+    const recs3 = p3.messages.filter(m => m.type === 'data' && m.global === 20);
+    const o3 = readByOracle(r3.bytes);
+    ok(p3.crcOk && fieldsOf(o3, 20).length === 13, '跨设备大断点合并（次文件缺 distance/78）：CRC 与 oracle 解析 13 点均通过', fieldsOf(o3, 20).length);
+    ok(recs3.every(r => r.data[5] != null && r.data[78] != null && r.data[2] != null),
+      '跨设备合并：所有点均补全连续 distance 与双海拔字段(2/78)');
+    const ds3 = recs3.map(r => r.data[5]);
+    ok(ds3.every((v, i) => i === 0 || v >= ds3[i - 1]), '跨设备合并：distance 全程单调递增');
+    const sum3 = FIT.summarize(r3.bytes);
+    // fWithDist 约 0.04km；fNoDist 两段各 3 步 * ~111m ≈ 0.667km（跨 300s 断点不加直线跳变）
+    ok(sum3.distanceKm > 0.65 && sum3.distanceKm < 0.85,
+      '跨设备合并：缺失 distance 段按段内 GPS 续算且跨断点不虚增 (~0.71km)', sum3.distanceKm);
+    const defs78 = p3.messages.filter(m => m.type === 'def' && m.global === 20).flatMap(d => d.fields).filter(f => f.num === 78);
+    ok(defs78.length > 0 && defs78.every(f => f.base === 6 && f.size === 4),
+      '补齐的 enhanced_altitude(78) 定义规范为 uint32(6)/size 4', defs78);
+  }
+
+  // (4) 子段镜像去重：A 含两段，B 与 A 第一段完全相同 → B 作为重复子段跳过
+  {
+    const fSub = buildFit({ points: 5, time: 1000000000 });
+    const r4 = FIT.combine([fA, fSub]);
+    ok(r4.count === 10 && r4.skippedDup === 1, '子段镜像去重：跳过重复子段 (10 点, skippedDup=1)', [r4.count, r4.skippedDup]);
+  }
+
+  // (5) 同文件内同时间戳多条拆写记录（手机 FIT 常见：先写心率/距离、再同秒写 GPS/海拔）：
+  // 必须融合字段而非按 ts 丢弃第二条，否则合并后第二段只剩起点有 GPS/海拔
+  {
+    const hdr = 12, body = [];
+    const w = (v, n) => { for (let i = 0; i < n; i++) body.push(Math.floor(v / Math.pow(2, i * 8)) & 0xFF); };
+    const S32 = v => { const b = Buffer.alloc(4); b.writeInt32LE(v, 0); body.push(...b); };
+    // def 0: 仅心率+距离（无 GPS/海拔）
+    body.push(0x40, 0, 0, 20, 0, 3, 253, 4, 0x86, 3, 1, 0x02, 5, 4, 0x86);
+    // def 1: 仅 GPS+海拔（无心率/距离）
+    body.push(0x41, 0, 0, 20, 0, 4, 253, 4, 0x86, 0, 4, 0x85, 1, 4, 0x85, 2, 2, 0x84);
+    const t0 = 1000002000;
+    for (let i = 0; i < 6; i++) {
+      // 第 0 秒只有 GPS，第 1..5 秒先写 HR+distance 再同秒写 GPS+altitude
+      if (i > 0) {
+        body.push(0x00); w(t0 + i, 4); body.push(130 + i);
+        // 第 3 点故意插一个 distance=0 单点毛刺，第 4 点回到 40000
+        w(i === 3 ? 0 : i * 10000, 4);
+      }
+      body.push(0x01); w(t0 + i, 4);
+      S32(Math.round((30.1 + i * 0.001) * Math.pow(2, 31) / 180));
+      S32(Math.round(120.0 * Math.pow(2, 31) / 180));
+      w(500 + (800 + i * 5) * 5, 2);   // 海拔从 800m 爬升至 825m (+25m)
+    }
+    const total = hdr + body.length + 2, fPhone = new Uint8Array(total);
+    fPhone[0] = hdr; fPhone[1] = 0x20;
+    const dv = new DataView(fPhone.buffer);
+    dv.setUint16(2, 2140, true); dv.setUint32(4, body.length, true);
+    fPhone[8] = 0x2E; fPhone[9] = 0x46; fPhone[10] = 0x49; fPhone[11] = 0x54;
+    for (let i = 0; i < body.length; i++) fPhone[hdr + i] = body[i];
+    dv.setUint16(hdr + body.length, FIT.crc16(fPhone, 0, hdr + body.length), true);
+
+    const fFirst = buildFit({ points: 5, time: 1000000000 });   // 0.04km, 海拔 250→254(raw)
+    const r5 = FIT.combine([fFirst, fPhone]);
+    const tp5 = FIT.trackPoints(r5.bytes);
+    const s5 = FIT.summarize(r5.bytes);
+    const o5 = readByOracle(r5.bytes);
+    ok(FIT.parse(r5.bytes).crcOk && fieldsOf(o5, 20).length === 11, '同秒拆写记录融合合并：CRC 与 oracle 11 点均通过', fieldsOf(o5, 20).length);
+    ok(tp5.length === 11, '同秒拆写记录融合：第二段全部 6 个 GPS 点保留（不再只剩第二段起点）', tp5.length);
+    ok(s5.elevGain >= 25, '同秒拆写记录融合：第二段 +25m 爬升完整保留', s5.elevGain);
+    ok(Math.abs(s5.distanceKm - 0.44) < 0.02, '单点 distance=0 毛刺不双倍计入（0.04 + 0.40 = 0.44km，非 0.74km）', s5.distanceKm);
+  }
+}
+
 // 「按 DEM 重校」：allPositionTargets 收集全部坐标点、rewriteElevation 整条重写双字段
 {
   const f = buildFit({ points: 6, time: 1000000000 });

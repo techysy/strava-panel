@@ -292,7 +292,7 @@ const FIT = (() => {
         lastTs = cmpAccumulate(recHeader & 0x1F, lastTs);
         data[REC.timestamp] = lastTs;
         if (!fields.some(f => f.num === REC.timestamp)) {
-          fields = [{ num: REC.timestamp, size: 4, base: 4 }, ...fields];
+          fields = [{ num: REC.timestamp, size: 4, base: 6 }, ...fields];
         }
       } else if (def.global === MSG.record && data[REC.timestamp] != null) {
         lastTs = data[REC.timestamp];
@@ -476,15 +476,29 @@ const FIT = (() => {
   // 注意：不能用「末点 - 首点」——码表长时间记录会在中途重启（distance 归零，
   // 但位置/海拔连续），末-首只覆盖最后一段，会少算一大截里程
   // （实测 13.5h/232.7km 的文件被算成 98.5km）。改为跨重置逐点累加。
+  // 判定是否为单点归零/跌落毛刺（同段后续有效 distance 立即回到 >= prevDist）：
+  // 区分「码表重启归零（后续从 0 爬升）」与「传感器误写 0（下一条立即跳回原里程）」。
+  function isTransientDistDrop(records, idx, prevDist, checkSeg) {
+    const curSeg = checkSeg ? records[idx].__srcSeg : undefined;
+    for (let j = idx + 1; j < records.length && j <= idx + 5; j++) {
+      if (checkSeg && records[j].__srcSeg !== curSeg) break;
+      const nv = records[j].data[REC.distance];
+      if (nv == null || nv === 0) continue;
+      return nv >= prevDist;
+    }
+    return false;
+  }
   function distanceMeters(records) {
     let sum = 0, prev = null, got = false, seg = null, segCount = 0, invalid = 0;
-    for (const r of records) {
+    for (let i = 0; i < records.length; i++) {
+      const r = records[i];
       // 段边界（合并多段时来自不同文件/裁剪段）：distance 字段是各段独立的累计值，
       // 跨段的差值不是真实里程，必须断开重新起算。
       const s = r.__srcSeg;
       if (s !== undefined && s !== seg) { seg = s; segCount++; prev = null; }
       const v = r.data[REC.distance];
       if (v == null) { invalid++; continue; }          // 无效哨兵/缺失：跳过该点，保留 prev 继续累加
+      if (prev != null && v < prev && isTransientDistDrop(records, i, prev, true)) continue;
       if (prev != null && v >= prev) sum += v - prev; // 负跳变视为码表重启，不减
       prev = v;
       got = true;
@@ -744,16 +758,15 @@ const FIT = (() => {
     return moveSec;
   }
 
-  function makeEvent(global, sample, ts) {
-    // 字段 base 按规范：253 timestamp=uint32(6)，0 event=enum(0, 1 字节)。
+  function makeEvent(global, sample, ts, eventType = 0) {
+    // 字段 base 按规范：253 timestamp=uint32(6)，0 event=enum(0, 1 字节)，1 event_type=enum(0, 1 字节)。
     // 旧代码误写 base 4(uint16)——宽松解析器按 size 蒙对，规范写出后错位。
+    const fields = [{ num: 253, size: 4, base: 6 }, { num: 0, size: 1, base: 0 }, { num: 1, size: 1, base: 0 }];
     return {
-      type: 'data', global, __defKey: defKey(global,
-        [{ num: 253, size: 4, base: 6 }, { num: 0, size: 1, base: 0 }],
-        null),
-      fields: [{ num: 253, size: 4, base: 6 }, { num: 0, size: 1, base: 0 }],
+      type: 'data', global, __defKey: defKey(global, fields, null),
+      fields,
       dev: null, devData: null,
-      data: { 253: ts, 0: 0 },   // timer start
+      data: { 253: ts, 0: 0, 1: eventType },   // 0=timer; eventType: 0=start, 1=stop, 4=stop_all
     };
   }
   // lap 字段语义（FIT profile 规范）：
@@ -784,7 +797,7 @@ const FIT = (() => {
   //   14=avg_speed (uint16, scale 1000, m/s)
   //   22=total_ascent (uint16, scale 1, m，最大 65535 米)
   //   23=total_descent (uint16, scale 1, m，最大 65535 米)
-  function makeSession(sample, ts, dur, dist, moveTime, asc, desc) {
+  function makeSession(sample, ts, dur, dist, moveTime, asc, desc, numLaps = 1) {
     // total_ascent/descent(22/23) 省略，理由同 makeLap——Strava 读出 256 倍值，
     // 与其让平台显示天文爬升，不如省略该可选字段让它从 record 海拔重算。
     const fields = [
@@ -798,7 +811,7 @@ const FIT = (() => {
       __defKey: defKey(MSG.session, fields, null),
       data: {
         253: ts + dur, 2: ts, 5: 2, 7: dur * 1000, 8: timer * 1000, 9: dist, 14: 0,
-        26: 0,
+        26: numLaps,
       },
     };
   }
@@ -841,7 +854,7 @@ const FIT = (() => {
       if (!m.fields.find(f => f.num === REC.altitude)) continue; // 无海拔字段
       const alt = m.data[REC.altitude];
       if (alt == null) continue;
-      m.fields = m.fields.concat([{ num: 78, size: 4, base: 4 }]);
+      m.fields = m.fields.concat([{ num: 78, size: 4, base: 6 }]);
       m.data[78] = alt;                                          // 同 scale/offset
       m.__defKey = defKey(m.global, m.fields, m.dev);
       added++;
@@ -872,34 +885,71 @@ const FIT = (() => {
   }
 
   // 把多段 record 的 distance 字段改写为连续累计值（单位 cm）。
-  // 段内按逐点差值累加（码表中途重启导致 distance 归零时跳过负跳变），
+  // 段内按逐点差值累加（码表中途重启导致 distance 归零时跳过负跳变；
+  // 某段缺失/无效 distance 时按段内 GPS 轨迹增量续算，防止整段里程冻结），
   // 段与段之间接续上一段的末值——产物 distance 流单调递增且总量正确。
   function rewriteDistanceContinuous(all) {
     let base = 0;        // 已完成段的累计里程
     let seg = null;      // 当前段
-    let segPrev = null;  // 当前段内上一个 distance
+    let segPrev = null;  // 当前段内上一个有效的原始 distance
     let acc = 0;         // 当前段内累计
+    let gpsAcc = 0;      // 当前段内自 segPrev 起的 GPS 估算增量（遇有效 distance 消解）
+    let segPrevPos = null;
     let last = null;     // 上一个写出的值
-    for (const r of all) {
+    const hasAnyDist = all.some(r => r.data[REC.distance] != null);
+    const hasAnyGps = all.some(r => r.data[REC.position_lat] != null && r.data[REC.position_long] != null);
+
+    for (let i = 0; i < all.length; i++) {
+      const r = all[i];
       const s = r.__srcSeg;
       if (s !== undefined && s !== seg) {
-        if (seg !== null) base += acc;   // 收尾上一段
-        seg = s; segPrev = null; acc = 0;
+        if (seg !== null) base += acc + gpsAcc;   // 收尾上一段
+        seg = s; segPrev = null; acc = 0; gpsAcc = 0; segPrevPos = null;
       }
-      const v = r.data[REC.distance];
-      if (v == null) {
-        // 无效哨兵/缺失：沿用上一值（保持流连续，不写 null）
-        if (last != null) r.data[REC.distance] = last;
-        continue;
+      const la = r.data[REC.position_lat], lo = r.data[REC.position_long];
+      let curPos = null;
+      if (la != null && lo != null) {
+        const lat = la / SEMI, lon = lo / SEMI;
+        if (validLatLon(lat, lon)) curPos = [lat, lon];
       }
-      if (segPrev == null) { r.data[REC.distance] = base; }
-      else {
-        const d = v - segPrev;
-        acc += d >= 0 ? d : 0;            // 负跳变视为码表重启，不计
-        r.data[REC.distance] = base + acc;
+      let v = r.data[REC.distance];
+      // 单点归零毛刺（同段后续立即回到 >= segPrev）：视同缺失，不重置 segPrev 防双倍计入
+      if (v != null && segPrev != null && v < segPrev && isTransientDistDrop(all, i, segPrev, true)) {
+        v = null;
       }
-      segPrev = v;
-      last = r.data[REC.distance];
+      let dVal;
+      if (v != null) {
+        if (segPrev == null) {
+          acc += gpsAcc;
+        } else {
+          const d = v - segPrev;
+          acc += d >= 0 ? d : gpsAcc;     // 负跳变视为码表重启
+        }
+        gpsAcc = 0;
+        segPrev = v;
+        dVal = base + acc;
+        if (last != null && dVal < last) {
+          dVal = last;
+          acc = dVal - base;
+        }
+      } else {
+        if (segPrevPos && curPos) {
+          gpsAcc += Math.round(haversineM(segPrevPos[0], segPrevPos[1], curPos[0], curPos[1]) * 100);
+        }
+        dVal = base + acc + gpsAcc;
+        if (last != null && dVal < last) dVal = last;
+      }
+      if (curPos) segPrevPos = curPos;
+
+      const hasDistField = r.fields && r.fields.some(f => f.num === REC.distance);
+      if (v != null || hasDistField || hasAnyDist || hasAnyGps) {
+        if (!hasDistField && r.fields) {
+          r.fields = r.fields.concat([{ num: REC.distance, size: 4, base: 6 }]);
+          r.__defKey = defKey(r.global, r.fields, r.dev);
+        }
+        r.data[REC.distance] = dVal;
+        last = dVal;
+      }
     }
     return all;
   }
@@ -913,6 +963,40 @@ const FIT = (() => {
   // Strava 按 record 重算就会报出离谱的爬升。��此按「时间戳+坐标」去重：
   //   1) 精确键 ts|lat|lon 完全一致的点只保留一份；
   //   2) 坐标序列完全相同但时间戳不同的文件（内容镜像），整份跳过。
+  // 同一文件内同时间戳多条 record 融合（如手机/手表把心率、里程与 GPS/海拔分条写出）：
+  // 合并同一秒各条记录的非空字段与字段定义表，防止跨文件时间戳去重把后续同秒的 GPS/海拔丢掉。
+  function coalesceSameTs(recs) {
+    if (recs.length < 2) return recs;
+    const out = [];
+    let cur = null;
+    let curFields = null;
+    for (const r of recs) {
+      const ts = r.data[REC.timestamp];
+      if (!cur || cur.data[REC.timestamp] !== ts) {
+        cur = Object.assign({}, r, { fields: r.fields.slice(), data: Object.assign({}, r.data) });
+        curFields = new Map(cur.fields.map(f => [f.num, f]));
+        out.push(cur);
+        continue;
+      }
+      for (const f of r.fields) {
+        const v = r.data[f.num];
+        if (v == null) continue;
+        if (!curFields.has(f.num)) {
+          cur.fields.push(f);
+          curFields.set(f.num, f);
+        }
+        if (f.num === REC.distance && v > 0 && cur.data[f.num] === 0) {
+          cur.data[f.num] = v;
+        } else if (cur.data[f.num] == null) {
+          cur.data[f.num] = v;
+        }
+      }
+      cur.__defKey = defKey(cur.global, cur.fields, cur.dev);
+    }
+    return out;
+  }
+
+  const COMBINE_GAP_SEC = 60;
   function combine(files) {
     if (!files || !files.length || files.length < 2) throw new Error('至少需要 2 个文件才能合并');
     const parsed = files.map(u8 => tagDefs(parse(u8)));
@@ -922,50 +1006,58 @@ const FIT = (() => {
     let lastEnd = null;
     let sharedFileId = null;
     const seenTs = new Set();        // 已收录的采样时刻（同一时刻 = 同一采样点）
-    const seenKey = new Set();        // 时刻+坐标（坐标缺失时的次级判据）
-    const tsSeqs = [];                // 已收录文件的时间戳序列指纹（整份镜像检测）
+    const seenKey = new Set();       // 时刻+坐标（坐标缺失时的次级判据）
+    const fileTsSeqs = [];           // 已收录文件的时间戳序列指纹（整份镜像检测）
+    const subTsSeqs = [];            // 已收录子段的时间戳序列指纹（跨文件子段镜像检测）
     let skippedDup = 0;
     let skippedRecs = 0;
 
-    // 按各文件开始时间升序排序：合并产物的时间轴必须遵循真实活动顺序
-    // （一天骑三段 → 早中晚依次衔接），而不是文件列表/选择顺序。
-    // start/first/last 都按采样点真实极值取——个别第三方拼接文件 record
-    // 非时间序（合法），用首条会排错位、重叠判定也会算错方向。
+    // 按各子段开始时间升序排序：合并产物的时间轴必须遵循真实活动顺序。
+    // 先把单文件内部 record 稳定按时间排序（兼容非时间序第三方导出）并融合同秒多条拆写记录，
+    // 再按 ≥60s 大断点拆分子段，使落在主文件大断点中间时段的其他文件能正确嵌插到真实时间位置。
     const segs = [];
-    for (const p of parsed) {
-      const recs = p.messages.filter(m => m.type === 'data' && m.global === MSG.record && m.data[REC.timestamp] != null);
-      if (!recs.length) continue;
-      let start = Infinity, end = -Infinity;
-      for (const r of recs) {
-        const t = r.data[REC.timestamp];
-        if (t < start) start = t;
-        if (t > end) end = t;
-      }
-      segs.push({ p, recs, start, end });
-    }
-    segs.sort((a, b) => a.start - b.start);
+    for (let fileIdx = 0; fileIdx < parsed.length; fileIdx++) {
+      const p = parsed[fileIdx];
+      const rawRecs = p.messages.filter(m => m.type === 'data' && m.global === MSG.record && m.data[REC.timestamp] != null);
+      if (!rawRecs.length) continue;
+      const sorted = rawRecs.map((r, idx) => ({ r, idx, ts: r.data[REC.timestamp] }))
+        .sort((a, b) => (a.ts - b.ts) || (a.idx - b.idx))
+        .map(x => x.r);
 
-    for (const { p, recs, start: first, end: last } of segs) {
+      // 整份镜像检测：时间戳序列与已收录文件完全一致 → 整份跳过
+      const fileTsKey = sorted.map(r => r.data[REC.timestamp]).join(';');
+      if (fileTsKey && fileTsSeqs.includes(fileTsKey)) { skippedDup++; continue; }
+      if (fileTsKey) fileTsSeqs.push(fileTsKey);
+
+      const recs = coalesceSameTs(sorted);
+
+      let sub = [recs[0]];
+      for (let i = 1; i < recs.length; i++) {
+        const dt = recs[i].data[REC.timestamp] - recs[i - 1].data[REC.timestamp];
+        if (dt >= COMBINE_GAP_SEC) {
+          segs.push({ p, recs: sub, start: sub[0].data[REC.timestamp], end: sub[sub.length - 1].data[REC.timestamp], fileIdx });
+          sub = [];
+        }
+        sub.push(recs[i]);
+      }
+      if (sub.length) {
+        segs.push({ p, recs: sub, start: sub[0].data[REC.timestamp], end: sub[sub.length - 1].data[REC.timestamp], fileIdx });
+      }
+    }
+    segs.sort((a, b) => (a.start - b.start) || (a.end - b.end) || (a.fileIdx - b.fileIdx));
+
+    for (const { p, recs } of segs) {
       const fid = p.messages.find(m => m.type === 'data' && m.global === MSG.file_id);
       if (!sharedFileId && fid) sharedFileId = fid;
 
-      // 整份镜像检测：时间戳序列与已收录文件完全一致 → 整份跳过
-      // （同一活动被两次导出/合并时，采样时刻完全一致，不能重复计入）
-      const tsKey = recs.map(r => r.data[REC.timestamp]).join(';');
-      if (tsKey && tsSeqs.includes(tsKey)) { skippedDup++; continue; }
-      if (tsKey) tsSeqs.push(tsKey);
+      // 子段级镜像检测：某文件恰好包含另一文件里的某一段时跳过重复段
+      const subTsKey = recs.map(r => r.data[REC.timestamp]).join(';');
+      if (subTsKey && subTsSeqs.includes(subTsKey)) { skippedDup++; continue; }
 
-      // first/last 由循环头从 segs 解构（真实 min/max 极值）
-      // 时间轴衔接：段间有真实间隔（一天分几段骑）→ 保留真实时间戳不动，
-      // 间隔就是停车/休息（移动时间识别会剔除）；仅在时间重叠时顺延 1 秒衔接，
-      // 避免同一时刻被两段同时占用或时间倒流。
-      let shift = 0;
-      if (lastEnd != null && first < lastEnd + 1) shift = lastEnd + 1 - first;
-
-      let kept = 0;
+      // 先做采样级去重，再以「实际保留点」的最小时间戳计算是否重叠平移——
+      // 避免前半重叠被去重后，仍用原始首时间戳把非重叠后半段错误顺延。
+      const fresh = [];
       for (const r of recs) {
-        // 采样级去重：同一时刻（码表分段记录的重叠区）只保留第一个出现的点。
-        // 坐标同时一致时用二级键；坐标缺失时仅按时刻判重。
         const ts = r.data[REC.timestamp];
         const hasPos = r.data[REC.position_lat] != null && r.data[REC.position_long] != null;
         if (hasPos) {
@@ -976,26 +1068,50 @@ const FIT = (() => {
           if (seenTs.has(ts)) { skippedRecs++; continue; }
           seenTs.add(ts);
         }
+        fresh.push(r);
+      }
+      // 整段被去重（fresh 为空）时不得推进 lastEnd：它的时间戳是幻影时间戳，
+      // 会把后续真实段错误平移（产物时间轴凭空多出一段「假期」）
+      if (!fresh.length) continue;
+      if (subTsKey) subTsSeqs.push(subTsKey);
+
+      const freshStart = fresh[0].data[REC.timestamp];
+      const freshEnd = fresh[fresh.length - 1].data[REC.timestamp];
+      let shift = 0;
+      if (lastEnd != null && freshStart < lastEnd + 1) shift = lastEnd + 1 - freshStart;
+
+      for (const r of fresh) {
         const c = Object.assign({}, r);
         c.data = Object.assign({}, r.data);
-        c.data[REC.timestamp] = ts + shift;
-        c.__srcSeg = offset;      // 来源文件序号：距离按段累加，跨段差值不是真实里程
+        c.data[REC.timestamp] = r.data[REC.timestamp] + shift;
+        c.__srcSeg = offset;      // 来源段序号：距离按段累加，跨段差值不是真实里程
         all.push(c);
-        kept++;
       }
-      // 整段被去重（kept=0）时不得推进 lastEnd：它的 last+shift 是幻影时间戳，
-      // 会把后续真实段错误平移（产物时间轴凭空多出一段「假期」）
-      if (kept) lastEnd = last + shift;
+      lastEnd = freshEnd + shift;
       offset++;
     }
     if (!all.length) throw new Error('所有文件都没有有效的采样数据');
     all.sort((a, b) => a.data[REC.timestamp] - b.data[REC.timestamp]);
 
     // 重写 distance 字段为「整条合并活动」的连续累计值。
-    // 各来源文件的 distance 字段是各自独立的累计值（裁剪段还保留原文件的绝对值），
-    // 直接拼接会让「末点-首点」与逐点累加都算错（段间差值被当成真实里程）。
-    // 这里按来源段分别累加后再接续，产物本身自洽——任何工具重新解析都得到正确里程。
     rewriteDistanceContinuous(all);
+
+    // 补 enhanced_altitude(78) 与 altitude(2) 双写，防止平台退回地形模型算出假爬升
+    const addedEle = addEnhancedAltitude(all);
+    const addedLegacy = addLegacyAltitude(all);
+
+    // 按大断点(≥60s)组织活动段：每段写 timer start / stop 事件与独立 lap，
+    // 兼顾无断点拼接（1 lap）与含大断点多段活动（多 lap + 停表事件）。
+    const lapGroups = [];
+    let curGroup = [all[0]];
+    for (let i = 1; i < all.length; i++) {
+      if (all[i].data[REC.timestamp] - all[i - 1].data[REC.timestamp] >= COMBINE_GAP_SEC) {
+        lapGroups.push(curGroup);
+        curGroup = [];
+      }
+      curGroup.push(all[i]);
+    }
+    if (curGroup.length) lapGroups.push(curGroup);
 
     const msgs = [];
     if (sharedFileId) {
@@ -1004,11 +1120,24 @@ const FIT = (() => {
       c.__defKey = defKey(MSG.file_id, c.fields, c.dev);
       msgs.push(c);
     }
-    msgs.push(...all);
 
-    // 补 enhanced_altitude(78)：平台优先读它算爬升，缺失会退用自己的模型
-    const addedEle = addEnhancedAltitude(msgs);
-    const addedLegacy = addLegacyAltitude(msgs);   // 双写 field 2：Strava 部分代码路径只认 altitude(2)，缺了会退回地形模型按 GPS 查表（实测 25856m 假爬升）
+    const laps = [];
+    let lapDurSum = 0;
+    for (let gi = 0; gi < lapGroups.length; gi++) {
+      const g = lapGroups[gi];
+      const gFirstTs = g[0].data[REC.timestamp];
+      const gLastTs = g[g.length - 1].data[REC.timestamp];
+      const gDur = gLastTs - gFirstTs;
+      lapDurSum += gDur;
+      const gDist = distanceMeters(g) ?? 0;
+      const gMove = calcMoveTime(g);
+      const gGl = elevationGainLoss(g);
+      msgs.push(makeEvent(MSG.event, g[0].data, gFirstTs, 0));   // timer start
+      msgs.push(...g);
+      msgs.push(makeEvent(MSG.event, g[g.length - 1].data, gLastTs, gi === lapGroups.length - 1 ? 4 : 1));   // stop / stop_all
+      laps.push(makeLap(g[0].data, gFirstTs, gDur, gDist, gMove, gGl.gain, gGl.loss));
+    }
+    msgs.push(...laps);
 
     const firstTs = all[0].data[REC.timestamp];
     const lastTs = all[all.length - 1].data[REC.timestamp];
@@ -1016,14 +1145,14 @@ const FIT = (() => {
     const dist = distanceMeters(all) ?? 0;   // cm；无效时 GPS 兜底
     const moveSec = calcMoveTime(all);
     const { gain, loss } = elevationGainLoss(all);
-    msgs.push(makeEvent(MSG.event, all[0].data, firstTs));
-    msgs.push(makeLap(all[0].data, firstTs, dur, dist, moveSec, gain, loss));
-    msgs.push(makeSession(all[0].data, firstTs, dur, dist, moveSec, gain, loss));
+    const sessTimer = moveSec > 0 ? moveSec : lapDurSum;
+    msgs.push(makeSession(all[0].data, firstTs, dur, dist, sessTimer, gain, loss, laps.length));
 
     return {
       bytes: serialize(msgs, { protocolVer: parsed[0].protocolVer, stripDev: true }),
       count: all.length, files: offset,
-      skippedDup,            // 整份跳过的镜像文件数
+      laps: laps.length,
+      skippedDup,            // 整份/整段跳过的镜像数
       deduped: skippedRecs,   // 被精确去重掉的采样点数
       ascent: gain, descent: loss,
       addedEle,               // 补齐 enhanced_altitude 的 record 数
