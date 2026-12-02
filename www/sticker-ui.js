@@ -13,6 +13,7 @@ const StickerUI = (() => {
   let dbSearchTimer = 0;
   let photoSize = { w: 0, h: 0 };
   let widePreview = false;
+  let inspectorTab = 'style';
 
   const cfg = {
     preset: 'classic',
@@ -21,6 +22,7 @@ const StickerUI = (() => {
     routeColor: '#fc4c02',
     textTheme: 'light',
     aspect: 'auto',
+    photoAspect: 'orig',
     scale: 2,
     lineWidth: 7,
     unit: 'metric',
@@ -538,6 +540,13 @@ const StickerUI = (() => {
     renderMetricToggles(item, st);
     renderCpBox(item, st);
 
+    const sumEl = $('stkStyleSummary');
+    if (sumEl) {
+      sumEl.innerHTML = `<b>${st.distanceKm.toFixed(2)} km</b> · ${cfg.metrics.length} ${esc(langCode() === 'en' ? 'metrics' : '项指标')}`;
+    }
+    const badgeEl = $('stkTabCropBadge');
+    if (badgeEl) badgeEl.textContent = `(${st.distanceKm.toFixed(1)}km)`;
+
     cancelAnimationFrame(rafDraw);
     rafDraw = requestAnimationFrame(() => drawPreview(item, st));
   }
@@ -549,9 +558,7 @@ const StickerUI = (() => {
       ...cfg,
       lang: langCode(),
     });
-    applyPhotoOverlayStyle(dim);
-    const info = $('stkCanvasSize');
-    if (info) info.textContent = `${dim.width} × ${dim.height} px · ${tr('stk_rgbaNote')}`;
+    syncPhotoStageUi(dim);
   }
 
   function renderControls(item) {
@@ -582,6 +589,7 @@ const StickerUI = (() => {
     }
     document.querySelectorAll('[data-stk-theme]').forEach(b => b.classList.toggle('on', b.dataset.stkTheme === cfg.textTheme));
     document.querySelectorAll('[data-stk-aspect]').forEach(b => b.classList.toggle('on', b.dataset.stkAspect === cfg.aspect));
+    document.querySelectorAll('[data-stk-paspect]').forEach(b => b.classList.toggle('on', b.dataset.stkPaspect === cfg.photoAspect));
     document.querySelectorAll('[data-stk-scale]').forEach(b => b.classList.toggle('on', Number(b.dataset.stkScale) === cfg.scale));
     document.querySelectorAll('[data-stk-lw]').forEach(b => b.classList.toggle('on', Number(b.dataset.stkLw) === cfg.lineWidth));
     document.querySelectorAll('[data-stk-unit]').forEach(b => b.classList.toggle('on', b.dataset.stkUnit === cfg.unit));
@@ -595,6 +603,7 @@ const StickerUI = (() => {
     const enCk = $('stkShowEnd');   if (enCk) enCk.checked = cfg.showEnd;
     const dtCk = $('stkShowDate');  if (dtCk) dtCk.checked = cfg.showDate;
     const cpCk = $('stkShowCps');   if (cpCk) cpCk.checked = cfg.showCps;
+    syncInspectorTabs();
     syncPhotoStageUi();
     syncTransformControls();
     if (item && lastStats) renderMetricToggles(item, lastStats);
@@ -717,11 +726,39 @@ const StickerUI = (() => {
     renderList();
   }
 
-  // ---- 图层微调（位置 / 大小） & 照片比例自适应 ----
+  // ---- 工作台页签 + 图层微调 + 严格比例自适应 ----
   function clampNum(v, lo, hi, fallback) {
     const n = Number(v);
     if (!Number.isFinite(n)) return fallback;
     return Math.max(lo, Math.min(hi, n));
+  }
+
+  function syncInspectorTabs() {
+    document.querySelectorAll('[data-stk-itab]').forEach(b => b.classList.toggle('on', b.dataset.stkItab === inspectorTab));
+    const pStyle = $('stkPaneStyle'); if (pStyle) pStyle.style.display = inspectorTab === 'style' ? '' : 'none';
+    const pCrop = $('stkPaneCrop');   if (pCrop)  pCrop.style.display  = inspectorTab === 'crop'  ? '' : 'none';
+  }
+
+  function setInspectorTab(tab) {
+    inspectorTab = tab === 'crop' ? 'crop' : 'style';
+    syncInspectorTabs();
+    const item = getActive();
+    if (inspectorTab === 'crop' && item) {
+      setTimeout(() => {
+        const st = typeof TrackMap !== 'undefined' ? TrackMap.state('stkMap') : null;
+        if (st && st.map && typeof st.map.invalidateSize === 'function') st.map.invalidateSize();
+        renderMap(item, true);
+      }, 40);
+    } else if (inspectorTab === 'style') {
+      requestAnimationFrame(() => syncPhotoStageUi());
+    }
+  }
+
+  function getActivePhotoSpec() {
+    const img = $('stkPhotoImg');
+    const pw = photoSize.w || (img && img.naturalWidth) || 1600;
+    const ph = photoSize.h || (img && img.naturalHeight) || 1200;
+    return Sticker.calcPhotoOutputSpec(pw, ph, cfg.photoAspect);
   }
 
   function applyPhotoOverlayStyle(dimOverride) {
@@ -736,11 +773,9 @@ const StickerUI = (() => {
       canvas.style.transform = '';
       return;
     }
-    const img = $('stkPhotoImg');
-    const pw = photoSize.w || (img && img.naturalWidth) || 1600;
-    const ph = photoSize.h || (img && img.naturalHeight) || 1200;
+    const spec = getActivePhotoSpec();
     const dim = dimOverride || Sticker.layoutDimensions(cfg);
-    const box = Sticker.calcPhotoStickerBox(pw, ph, dim.baseW, dim.baseH, cfg);
+    const box = Sticker.calcPhotoStickerBox(spec.outW, spec.outH, dim.baseW, dim.baseH, cfg);
     canvas.style.left = `${box.leftPct.toFixed(3)}%`;
     canvas.style.top = `${box.topPct.toFixed(3)}%`;
     canvas.style.width = `${box.widthPct.toFixed(3)}%`;
@@ -748,7 +783,7 @@ const StickerUI = (() => {
     canvas.style.transform = 'translate(-50%, -50%)';
   }
 
-  function syncPhotoStageUi() {
+  function syncPhotoStageUi(dimOverride) {
     const hasPhoto = cfg.previewBg === 'photo' && !!cfg.previewBgUrl;
     if (!hasPhoto && cfg.editTarget === 'sticker') cfg.editTarget = 'route';
     const work = $('stkWorkspace');
@@ -758,17 +793,28 @@ const StickerUI = (() => {
       wideBtn.classList.toggle('on', !!widePreview);
       wideBtn.textContent = tr(widePreview ? 'stk_wideOff' : 'stk_wideOn');
     }
-    const stBtn = $('stkTargetStickerBtn');
-    if (stBtn) stBtn.style.display = hasPhoto ? '' : 'none';
+    const chgBtn = $('stkChangePhotoBtn'); if (chgBtn) chgBtn.style.display = hasPhoto ? '' : 'none';
+    const paRow = $('stkPhotoAspectRow');  if (paRow) paRow.style.display = hasPhoto ? '' : 'none';
+    const stBtn = $('stkTargetStickerBtn'); if (stBtn) stBtn.style.display = hasPhoto ? '' : 'none';
+
     const exPhotoBtn = $('stkExportPhotoBtn');
+    const cpPhotoBtn = $('stkCopyPhotoBtn');
+    const exPngBtn = $('stkExportPngBtn');
     if (exPhotoBtn) exPhotoBtn.style.display = hasPhoto ? '' : 'none';
+    if (cpPhotoBtn) cpPhotoBtn.style.display = hasPhoto ? '' : 'none';
+    if (exPngBtn) {
+      exPngBtn.classList.toggle('primary', !hasPhoto);
+    }
+    const noteEl = $('stkStageNote');
+    if (noteEl) noteEl.textContent = tr(hasPhoto ? 'stk_photoNote' : 'stk_bgExportNote');
 
     const stage = $('stkStage');
+    const frame = $('stkPhotoFrame');
+    const img = $('stkPhotoImg');
     if (stage) {
       stage.dataset.bg = cfg.previewBg;
       stage.style.backgroundImage = '';
     }
-    const img = $('stkPhotoImg');
     if (img) {
       if (hasPhoto && img.dataset.url !== cfg.previewBgUrl) {
         img.dataset.url = cfg.previewBgUrl;
@@ -778,14 +824,44 @@ const StickerUI = (() => {
         img.removeAttribute('src');
       }
     }
-    applyPhotoOverlayStyle();
+
+    const dim = dimOverride || Sticker.layoutDimensions(cfg);
+    const spec = hasPhoto ? getActivePhotoSpec() : null;
+    const targetRatio = spec ? spec.ratio : (dim.baseW / Math.max(1, dim.baseH));
+    if (frame) {
+      frame.style.aspectRatio = String(targetRatio);
+      if (stage && stage.clientWidth >= 100 && stage.clientHeight >= 100) {
+        const sz = Sticker.fitStageFrameSize(stage.clientWidth - 20, stage.clientHeight - 20, targetRatio);
+        frame.style.width = `${sz.w}px`;
+        frame.style.height = `${sz.h}px`;
+      } else {
+        frame.style.width = '';
+        frame.style.height = '';
+      }
+    }
+    const info = $('stkCanvasSize');
+    if (info) {
+      const pTag = langCode() === 'en' ? 'Photo' : '照片';
+      info.textContent = spec
+        ? `${dim.width}×${dim.height} · ${pTag} ${spec.outW}×${spec.outH}`
+        : `${dim.width} × ${dim.height} px · ${tr('stk_rgbaNote')}`;
+    }
+    applyPhotoOverlayStyle(dim);
+  }
+
+  function setPhotoAspect(a) {
+    cfg.photoAspect = ['portrait', 'square', 'landscape'].includes(a) ? a : 'orig';
+    document.querySelectorAll('[data-stk-paspect]').forEach(b => b.classList.toggle('on', b.dataset.stkPaspect === cfg.photoAspect));
+    syncPhotoStageUi();
+    syncTransformControls();
   }
 
   function toggleWidePreview() {
     widePreview = !widePreview;
     syncPhotoStageUi();
+    requestAnimationFrame(() => syncPhotoStageUi());
     const item = getActive();
-    if (item) {
+    if (item && inspectorTab === 'crop') {
       setTimeout(() => renderMap(item, false), 60);
     }
   }
@@ -936,38 +1012,67 @@ const StickerUI = (() => {
     });
   }
 
-  async function exportComposedPhoto() {
-    const item = getActive();
+  function saveBlob(blob, fileName) {
+    if (typeof downloadBlob === 'function') {
+      downloadBlob(blob, fileName);
+      return;
+    }
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = fileName;
+    if (document.body) document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 8000);
+  }
+
+  function buildComposedPhotoCanvas(item, stats) {
     const stkCanvas = $('stkCanvas');
     const img = $('stkPhotoImg');
-    if (!item || !stkCanvas || !lastStats || !img || !img.naturalWidth) return;
-    drawPreview(item, lastStats);
+    if (!item || !stkCanvas || !stats || !img || !img.naturalWidth) return null;
+    drawPreview(item, stats);
+    const pw = img.naturalWidth;
+    const ph = img.naturalHeight;
+    const spec = Sticker.calcPhotoOutputSpec(pw, ph, cfg.photoAspect);
+    const out = document.createElement('canvas');
+    out.width = spec.outW;
+    out.height = spec.outH;
+    const ctx = out.getContext('2d');
+    ctx.drawImage(img, spec.srcX, spec.srcY, spec.srcW, spec.srcH, 0, 0, spec.outW, spec.outH);
+    const dim = Sticker.layoutDimensions(cfg);
+    const box = Sticker.calcPhotoStickerBox(spec.outW, spec.outH, dim.baseW, dim.baseH, cfg);
+    ctx.drawImage(stkCanvas, box.x, box.y, box.w, box.h);
+    return out;
+  }
+
+  async function exportComposedPhoto() {
+    const item = getActive();
+    const out = buildComposedPhotoCanvas(item, lastStats);
+    if (!out) return;
     try {
-      const pw = img.naturalWidth;
-      const ph = img.naturalHeight;
-      const out = document.createElement('canvas');
-      out.width = pw;
-      out.height = ph;
-      const ctx = out.getContext('2d');
-      ctx.drawImage(img, 0, 0, pw, ph);
-      const dim = Sticker.layoutDimensions(cfg);
-      const box = Sticker.calcPhotoStickerBox(pw, ph, dim.baseW, dim.baseH, cfg);
-      ctx.drawImage(stkCanvas, box.x, box.y, box.w, box.h);
-      const blob = await makePngBlob(out, 'image/jpeg', 0.94);
+      const blob = await makePngBlob(out, 'image/jpeg', 0.95);
       const base = (cfg.title || item.track.title || 'sticker').replace(/[\\/:*?"<>|]/g, '_').trim() || 'sticker';
-      const fileName = `${base}-photo.jpg`;
-      if (typeof download === 'function') {
-        download(blob, fileName);
-      } else {
-        const a = document.createElement('a');
-        a.href = URL.createObjectURL(blob);
-        a.download = fileName;
-        a.click();
-        setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-      }
+      saveBlob(blob, `${base}-composed.jpg`);
       notify(tr('stk_exportPhotoOk'), true);
     } catch (e) {
       notify(String(e.message || e), false);
+    }
+  }
+
+  async function copyComposedPhoto() {
+    const item = getActive();
+    const out = buildComposedPhotoCanvas(item, lastStats);
+    if (!out) return;
+    try {
+      if (!navigator.clipboard || typeof ClipboardItem === 'undefined') {
+        notify(tr('stk_copyUnsupported'), false);
+        return;
+      }
+      const blob = await makePngBlob(out, 'image/png');
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+      notify(tr('stk_copyPhotoOk'), true);
+    } catch (e) {
+      notify(tr('stk_copyFail') + ': ' + (e.message || e), false);
     }
   }
 
@@ -980,16 +1085,7 @@ const StickerUI = (() => {
       const blob = await makePngBlob(canvas);
       const base = (cfg.title || item.track.title || 'sticker').replace(/[\\/:*?"<>|]/g, '_').trim() || 'sticker';
       const segSuffix = (item.track.pts.length > 1 && (item.i0 > 0 || item.i1 < item.track.pts.length - 1)) ? '-seg' : '';
-      const fileName = `${base}${segSuffix}-sticker.png`;
-      if (typeof download === 'function') {
-        download(blob, fileName);
-      } else {
-        const a = document.createElement('a');
-        a.href = URL.createObjectURL(blob);
-        a.download = fileName;
-        a.click();
-        setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-      }
+      saveBlob(blob, `${base}${segSuffix}-sticker.png`);
       notify(tr('stk_exportOk'), true);
     } catch (e) {
       notify(String(e.message || e), false);
@@ -1017,7 +1113,8 @@ const StickerUI = (() => {
   function ensureVisible() {
     const item = getActive();
     if (item) {
-      renderMap(item, false);
+      requestAnimationFrame(() => syncPhotoStageUi());
+      if (inspectorTab === 'crop') renderMap(item, false);
       if (lastStats) drawPreview(item, lastStats);
     }
   }
@@ -1032,7 +1129,7 @@ const StickerUI = (() => {
       bgImg.addEventListener('load', () => {
         if (bgImg.naturalWidth && bgImg.naturalHeight) {
           photoSize = { w: bgImg.naturalWidth, h: bgImg.naturalHeight };
-          applyPhotoOverlayStyle();
+          syncPhotoStageUi();
         }
       });
     }
@@ -1046,13 +1143,21 @@ const StickerUI = (() => {
         cfg.previewBgUrl = URL.createObjectURL(f);
         cfg.previewBg = 'photo';
         cfg.editTarget = 'sticker';
+        inspectorTab = 'style';
         widePreview = true;
         bgInp.value = '';
         const item = getActive();
         if (item) {
           renderControls(item);
-          setTimeout(() => renderMap(item, false), 60);
+          requestAnimationFrame(() => syncPhotoStageUi());
         }
+      });
+    }
+    if (typeof window !== 'undefined') {
+      let rafResize = 0;
+      window.addEventListener('resize', () => {
+        cancelAnimationFrame(rafResize);
+        rafResize = requestAnimationFrame(() => syncPhotoStageUi());
       });
     }
     const drop = $('stkFileList');
@@ -1176,6 +1281,8 @@ const StickerUI = (() => {
     setColor,
     setTheme,
     setAspect,
+    setPhotoAspect,
+    setInspectorTab,
     setScale,
     setLineWidth,
     setUnit,
@@ -1194,6 +1301,7 @@ const StickerUI = (() => {
     toggleWidePreview,
     exportPng,
     exportComposedPhoto,
+    copyComposedPhoto,
     copyPng,
     ensureVisible,
     relang: () => renderAll(false),

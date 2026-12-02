@@ -49,8 +49,8 @@ const MODULES = [
   ['../www/fit.js', 'FIT', ['parse', 'summarize', 'cropRange', 'trackPointsIndexed', 'split', 'splitAt', 'gapIndices', 'combine', 'toGpx', 'toTcx']],
   ['../www/gpx.js', 'GPX', ['parse', 'sample', 'profile', 'etaMinutes']],
   ['../www/fit-ui.js', 'FitUI', ['init', 'toggleCrop', 'cropApply', 'cropReset']],
-  ['../www/sticker.js', 'Sticker', ['parseFitTrack', 'parseGpxTrack', 'parseDbActivity', 'computeStats', 'formatMetric', 'resolveMetricList', 'calcPhotoStickerBox', 'renderCanvas', 'PRESETS', 'BRAND_STYLES', 'FONTS', 'COLORS']],
-  ['../www/sticker-ui.js', 'StickerUI', ['init', 'addFiles', 'openDbPicker', 'importDbActivity', 'onSliderInput', 'resetCrop', 'setPreset', 'setBrand', 'setFont', 'setColor', 'setEditTarget', 'setTransform', 'resetTransform', 'toggleWidePreview', 'toggleCp', 'addCpAt', 'removeCp', 'exportPng', 'exportComposedPhoto', 'copyPng', 'ensureVisible']],
+  ['../www/sticker.js', 'Sticker', ['parseFitTrack', 'parseGpxTrack', 'parseDbActivity', 'computeStats', 'formatMetric', 'resolveMetricList', 'calcPhotoOutputSpec', 'fitStageFrameSize', 'calcPhotoStickerBox', 'renderCanvas', 'PRESETS', 'BRAND_STYLES', 'FONTS', 'COLORS']],
+  ['../www/sticker-ui.js', 'StickerUI', ['init', 'addFiles', 'openDbPicker', 'importDbActivity', 'onSliderInput', 'resetCrop', 'setPreset', 'setBrand', 'setFont', 'setColor', 'setEditTarget', 'setTransform', 'resetTransform', 'setPhotoAspect', 'setInspectorTab', 'toggleWidePreview', 'toggleCp', 'addCpAt', 'removeCp', 'exportPng', 'exportComposedPhoto', 'copyComposedPhoto', 'copyPng', 'ensureVisible']],
   ['../www/model-catalog.js', 'ModelCatalog', ['vendorOf', 'displayName', 'groupLabel', 'subText', 'iconHtml', 'groupBy', 'contextText', 'logoUrl', 'providerHint']],
 ];
 

@@ -6,6 +6,21 @@
 
 ---
 
+## 3.1.1 (2026-12-02)
+
+> 透明贴图工作台并排重构、照片/贴图严格比例锁定与合成照片直接导出/复制。
+
+### 更新点
+- `www/sticker.js`：新增 `calcPhotoOutputSpec(photoW, photoH, photoAspect)` 与 `fitStageFrameSize(stageW, stageH, ratio)`，严格计算预览框尺寸及 `原图 / 9:16 / 1:1 / 16:9` 居中裁剪区域。
+- `www/index.html` & `www/sticker-ui.js`：工作台改为左画布+底部输出栏、右双页签检查器（`样式与微调` / `地图裁切与指标`），消除重复 `stkCropCard` ID，补全「照片画幅」切换、「导出合成照片」主按钮、`copyComposedPhoto()` 与安全 `saveBlob()` 挂载下载。
+- `scripts/sticker-selftest.mjs` & `scripts/ui-selftest.mjs`：补充比例裁剪、舞台内接矩形及新导出接口校验。
+
+### 验证
+- `sticker-selftest` 108 / `ui-selftest` 71 / `gpx-selftest` 42 / `fit-selftest` 175 全绿，`release-check.sh` 14 项通过。
+- Electron `1280×860` 离线窗口实测：竖屏 `1080×1920` 照片、贴图右下角定位、1:1 比例切换及 `exportComposedPhoto()` 产出 `Dolphin Loop-composed.jpg` (81,592 bytes) 全部一屏完整展示通过。
+
+---
+
 ## 3.1.0 (2026-12-02)
 
 > 新增「透明贴图」本地工作室、真实照片自由叠图排版与桌面窗口唤醒修复。

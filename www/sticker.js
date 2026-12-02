@@ -1752,6 +1752,54 @@ const Sticker = (() => {
     return dim;
   }
 
+  function calcPhotoOutputSpec(photoW, photoH, photoAspect) {
+    const pw = Math.max(1, Math.round(Number(photoW) || 1));
+    const ph = Math.max(1, Math.round(Number(photoH) || 1));
+    const map = { portrait: 9 / 16, square: 1, landscape: 16 / 9 };
+    const targetRatio = map[photoAspect];
+    if (!targetRatio) {
+      return {
+        outW: pw,
+        outH: ph,
+        ratio: pw / ph,
+        srcX: 0,
+        srcY: 0,
+        srcW: pw,
+        srcH: ph,
+      };
+    }
+    const curRatio = pw / ph;
+    let srcX = 0, srcY = 0, srcW = pw, srcH = ph;
+    if (curRatio > targetRatio) {
+      srcW = Math.max(1, Math.round(ph * targetRatio));
+      srcX = Math.max(0, Math.round((pw - srcW) / 2));
+    } else if (curRatio < targetRatio) {
+      srcH = Math.max(1, Math.round(pw / targetRatio));
+      srcY = Math.max(0, Math.round((ph - srcH) / 2));
+    }
+    return {
+      outW: srcW,
+      outH: srcH,
+      ratio: srcW / srcH,
+      srcX,
+      srcY,
+      srcW,
+      srcH,
+    };
+  }
+
+  function fitStageFrameSize(stageW, stageH, ratio) {
+    const sw = Math.max(80, Number(stageW) || 80);
+    const sh = Math.max(80, Number(stageH) || 80);
+    const r = Math.max(0.05, Number(ratio) || 1);
+    if (sw / sh > r) {
+      const h = sh;
+      return { w: Math.max(40, Math.round(h * r)), h: Math.max(40, Math.round(h)) };
+    }
+    const w = sw;
+    return { w: Math.max(40, Math.round(w)), h: Math.max(40, Math.round(w / r)) };
+  }
+
   function calcPhotoStickerBox(photoW, photoH, baseW, baseH, cfg) {
     const pw = Math.max(1, Number(photoW) || 1);
     const ph = Math.max(1, Number(photoH) || 1);
@@ -1795,6 +1843,8 @@ const Sticker = (() => {
     fmtPace,
     projectSegments,
     layoutDimensions,
+    calcPhotoOutputSpec,
+    fitStageFrameSize,
     calcPhotoStickerBox,
     renderCanvas,
   };

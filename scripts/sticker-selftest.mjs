@@ -330,6 +330,16 @@ console.log('# Sticker selftest');
   const pBoxCorner = Sticker.calcPhotoStickerBox(1080, 1920, 860, 860, { stickerScale: 0.5, stickerX: -32, stickerY: 35 });
   ok(near(pBoxCorner.leftPct, 18, 0.01) && near(pBoxCorner.topPct, 85, 0.01), '竖屏照片支持自由拖拽至左下角 (18%, 85%)');
   ok(near(pBoxCorner.w / 1080, 0.78 * 0.5, 0.01), '竖屏照片贴图缩放尺寸比例准确');
+
+  // 照片输出画幅裁剪与舞台严格比例计算
+  const specOrig = Sticker.calcPhotoOutputSpec(1920, 1080, 'orig');
+  ok(specOrig.outW === 1920 && specOrig.outH === 1080 && specOrig.srcX === 0, '照片原图比例零裁切保留全幅');
+  const spec916 = Sticker.calcPhotoOutputSpec(1920, 1080, 'portrait');
+  ok(near(spec916.outW / spec916.outH, 9 / 16, 0.002) && spec916.outH === 1080 && spec916.srcX > 0, '横图切 9:16 严格居中裁剪');
+  const specSq = Sticker.calcPhotoOutputSpec(1080, 1920, 'square');
+  ok(specSq.outW === 1080 && specSq.outH === 1080 && specSq.srcY === 420, '竖图切 1:1 严格居中裁剪');
+  const fitTall = Sticker.fitStageFrameSize(700, 480, 9 / 16);
+  ok(fitTall.h === 480 && near(fitTall.w / fitTall.h, 9 / 16, 0.003), '舞台画框严格锁死 9:16 不溢出');
 }
 
 console.log(`\n=== ${pass} 通过 / ${fail} 失败 ===`);
