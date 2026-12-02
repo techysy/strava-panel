@@ -31,6 +31,9 @@ jobs:
       - name: GPX selftest
         run: node scripts/gpx-selftest.mjs
 
+      - name: Sticker selftest
+        run: node scripts/sticker-selftest.mjs
+
       # FIT 自测需要第三方裁判 fit-file-parser（独立解析器，验证产物合法）
       - name: FIT selftest
         run: |

@@ -30,6 +30,50 @@ const GPX = (() => {
 
   // ---- 提取轨迹点 ----
   // 捕获组: 1=标签名 2=属性串 3=（/> 或 >inner</tag>） 4=inner
+  function extractTextTag(inner, re) {
+    const m = inner.match(re);
+    if (!m) return '';
+    return m[1].replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').trim();
+  }
+  function extractNumTag(inner, re) {
+    const m = inner.match(re);
+    if (!m) return null;
+    const v = parseFloat(m[1]);
+    return Number.isFinite(v) ? v : null;
+  }
+  // 提取 GPX 路书标记点（<wpt>；若无 <trkpt> 且 <rtept> 自带 <name> 也一并收入）
+  function extractWaypoints(xml) {
+    const out = [];
+    const collect = (tag, requireName) => {
+      const re = new RegExp('<' + tag + '\\b([^>]*?)(?:/>|>([\\s\\S]*?)</\\s*' + tag + '\\s*>)', 'gi');
+      let m;
+      while ((m = re.exec(xml))) {
+        const a = parseAttrs(m[1]);
+        const lat = parseFloat(a.lat), lon = parseFloat(a.lon);
+        if (!Number.isFinite(lat) || !Number.isFinite(lon) || lat < -90 || lat > 90 || lon < -180 || lon > 180) continue;
+        const inner = m[2] || '';
+        const name = extractTextTag(inner, /<name\b[^>]*>([\s\S]*?)<\/\s*name\s*>/i);
+        if (requireName && !name) continue;
+        const em = inner.match(/<ele\b[^>]*>([\s\S]*?)<\/\s*ele\s*>/i);
+        const ele = em ? parseFloat(em[1]) : null;
+        const type = extractTextTag(inner, /<type\b[^>]*>([\s\S]*?)<\/\s*type\s*>/i);
+        const sym = extractTextTag(inner, /<sym\b[^>]*>([\s\S]*?)<\/\s*sym\s*>/i);
+        const desc = extractTextTag(inner, /<(?:desc|cmt)\b[^>]*>([\s\S]*?)<\/\s*(?:desc|cmt)\s*>/i);
+        out.push({
+          lat,
+          lon,
+          ele: Number.isFinite(ele) ? ele : null,
+          name: name || desc || type || sym || '',
+          desc,
+          type,
+          sym,
+        });
+      }
+    };
+    collect('wpt', false);
+    if (!/<trkpt\b/i.test(xml)) collect('rtept', true);
+    return out;
+  }
   function extractByTag(xml, tag) {
     const re = new RegExp('<' + tag + '\\b([^>]*?)(?:/>|>([\\s\\S]*?)</\\s*' + tag + '\\s*>)', 'g');
     const pts = [];
@@ -42,7 +86,26 @@ const GPX = (() => {
       const inner = m[2] || '';
       const em = inner.match(/<ele\b[^>]*>([\s\S]*?)<\/\s*ele\s*>/);
       const ele = em ? parseFloat(em[1]) : null;
-      pts.push({ lat, lon, ele: Number.isFinite(ele) ? ele : null });
+      const pt = { lat, lon, ele: Number.isFinite(ele) ? ele : null };
+      // 按需提取时间戳与扩展传感器（不拖慢 20 万点纯高程解析）
+      if (inner.indexOf('<time') !== -1) {
+        const tm = inner.match(/<time\b[^>]*>([^<]+)<\/\s*time\s*>/);
+        if (tm) {
+          const ms = Date.parse(tm[1].trim());
+          if (Number.isFinite(ms)) pt.ts = ms / 1000;
+        }
+      }
+      if (inner.indexOf('<extensions') !== -1 || inner.indexOf('hr>') !== -1 || inner.indexOf('cad') !== -1 || inner.indexOf('power') !== -1 || inner.indexOf('watts') !== -1 || inner.indexOf('speed') !== -1) {
+        const hr = extractNumTag(inner, /<(?:[\w.-]+:)?hr\b[^>]*>([\s\S]*?)<\/\s*(?:[\w.-]+:)?hr\s*>/i);
+        const cad = extractNumTag(inner, /<(?:[\w.-]+:)?cad(?:ence)?\b[^>]*>([\s\S]*?)<\/\s*(?:[\w.-]+:)?cad(?:ence)?\s*>/i);
+        const pw = extractNumTag(inner, /<(?:[\w.-]+:)?(?:power|watts)\b[^>]*>([\s\S]*?)<\/\s*(?:[\w.-]+:)?(?:power|watts)\s*>/i);
+        const spd = extractNumTag(inner, /<(?:[\w.-]+:)?speed\b[^>]*>([\s\S]*?)<\/\s*(?:[\w.-]+:)?speed\s*>/i);
+        if (hr != null) pt.hr = hr;
+        if (cad != null) pt.cad = cad;
+        if (pw != null) pt.pw = pw;
+        if (spd != null) pt.spd = spd;
+      }
+      pts.push(pt);
     }
     return pts;
   }
@@ -122,20 +185,34 @@ const GPX = (() => {
     const rawSegments = extractSegments(xml);
     if (!rawSegments.length || !rawSegments[0].length) throw new Error('no track points');
 
+    // 提取路线名称/运动类型（若 GPX 元数据或 trk 含 <name>/<type>）
+    const trkBlock = xml.match(/<(?:trk|rte)\b[^>]*>([\s\S]*?)<(?:trkseg|trkpt|rtept)\b/i);
+    const nameMatch = (trkBlock && trkBlock[1].match(/<name\b[^>]*>([\s\S]*?)<\/\s*name\s*>/i))
+      || xml.match(/<metadata\b[\s\S]*?<name\b[^>]*>([\s\S]*?)<\/\s*name\s*>[\s\S]*?<\/metadata>/i);
+    const typeMatch = trkBlock && trkBlock[1].match(/<type\b[^>]*>([\s\S]*?)<\/\s*type\s*>/i);
+    const trackName = nameMatch ? nameMatch[1].replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').trim() : '';
+    const trackType = typeMatch ? typeMatch[1].trim().toLowerCase() : '';
+
     // 累计里程：在各独立 segment 内部累计，跨非连续段不虚增距离
     let distM = 0;
     const points = [];
     const tracks = [];
-    for (const seg of rawSegments) {
+    rawSegments.forEach((seg, segIdx) => {
       const segPts = [];
       for (let i = 0; i < seg.length; i++) {
         if (i > 0) distM += haversine(seg[i - 1], seg[i]);
-        const pt = { lat: seg[i].lat, lon: seg[i].lon, ele: seg[i].ele, cumKm: distM / 1000 };
+        const s = seg[i];
+        const pt = { lat: s.lat, lon: s.lon, ele: s.ele, cumKm: distM / 1000, segIdx };
+        if (s.ts != null) pt.ts = s.ts;
+        if (s.hr != null) pt.hr = s.hr;
+        if (s.cad != null) pt.cad = s.cad;
+        if (s.pw != null) pt.pw = s.pw;
+        if (s.spd != null) pt.spd = s.spd;
         segPts.push(pt);
         points.push(pt);
       }
       if (segPts.length) tracks.push(segPts);
-    }
+    });
 
     const gl = elevationGainLoss(points, ELE_THRESHOLD);
     const eles = points.map(p => p.ele).filter(v => v != null);
@@ -161,10 +238,15 @@ const GPX = (() => {
       if (maxEle === null || e > maxEle) maxEle = e;
     }
 
+    const waypoints = extractWaypoints(xml);
+
     return {
       points,
       tracks,
       segments: tracks,
+      waypoints,
+      name: trackName,
+      sport: trackType,
       distanceKm: distM / 1000,
       elevGain: gl.gain,
       elevLoss: gl.loss,

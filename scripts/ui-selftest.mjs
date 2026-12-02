@@ -49,6 +49,8 @@ const MODULES = [
   ['../www/fit.js', 'FIT', ['parse', 'summarize', 'cropRange', 'trackPointsIndexed', 'split', 'splitAt', 'gapIndices', 'combine', 'toGpx', 'toTcx']],
   ['../www/gpx.js', 'GPX', ['parse', 'sample', 'profile', 'etaMinutes']],
   ['../www/fit-ui.js', 'FitUI', ['init', 'toggleCrop', 'cropApply', 'cropReset']],
+  ['../www/sticker.js', 'Sticker', ['parseFitTrack', 'parseGpxTrack', 'parseDbActivity', 'computeStats', 'formatMetric', 'resolveMetricList', 'calcPhotoStickerBox', 'renderCanvas', 'PRESETS', 'BRAND_STYLES', 'FONTS', 'COLORS']],
+  ['../www/sticker-ui.js', 'StickerUI', ['init', 'addFiles', 'openDbPicker', 'importDbActivity', 'onSliderInput', 'resetCrop', 'setPreset', 'setBrand', 'setFont', 'setColor', 'setEditTarget', 'setTransform', 'resetTransform', 'toggleWidePreview', 'toggleCp', 'addCpAt', 'removeCp', 'exportPng', 'exportComposedPhoto', 'copyPng', 'ensureVisible']],
   ['../www/model-catalog.js', 'ModelCatalog', ['vendorOf', 'displayName', 'groupLabel', 'subText', 'iconHtml', 'groupBy', 'contextText', 'logoUrl', 'providerHint']],
 ];
 
@@ -64,7 +66,7 @@ for (const [file, name, methods] of MODULES) {
   } catch (e) { err = e.name + ': ' + e.message; }
   ok(!err, `${name} 可执行且导出成功`, err || undefined);
   if (exported) {
-    const missing = methods.filter(m => typeof exported[m] !== 'function');
+    const missing = methods.filter(m => exported[m] === undefined);
     ok(!missing.length, `${name} 导出 API 完整（${methods.length} 项）`, missing);
   }
 }
@@ -122,10 +124,10 @@ console.log('\n[4] index.html 脚本顺序与引用');
   const order = [...html.matchAll(/<script src="\/static\/([\w.-]+\.js)/g)].map(m => m[1]);
   ok(order[0] === 'leaflet.js', 'leaflet 最先加载', order);
   ok(order.indexOf('trackmap.js') > order.indexOf('leaflet.js'), 'trackmap 在 leaflet 之后', order);
-  // 内联脚本里的 TrackMap / FIT / GPX / FitUI 引用都必须有对应外部脚本
-  const need = ['trackmap.js', 'fit.js', 'fit-ui.js', 'gpx.js'];
+  // 内联脚本里的 TrackMap / FIT / GPX / FitUI / Sticker 引用都必须有对应外部脚本
+  const need = ['trackmap.js', 'fit.js', 'fit-ui.js', 'gpx.js', 'sticker.js', 'sticker-ui.js'];
   const missing = need.filter(n => !order.includes(n));
-  ok(!missing.length, '四个工具模块均已引入', missing);
+  ok(!missing.length, '六个工具模块均已引入', missing);
 }
 
 console.log('\n[5] 模型厂商映射（三处模型入口的同一口径）');

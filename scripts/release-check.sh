@@ -350,6 +350,12 @@ if node scripts/gpx-selftest.mjs > /tmp/sp-gpx.log 2>&1; then
 else
   err "GPX 自测失败——见 /tmp/sp-gpx.log"
 fi
+if node scripts/sticker-selftest.mjs > /tmp/sp-stk.log 2>&1; then
+  ok "贴图自测：$(grep -oE '[0-9]+ 通过 / [0-9]+ 失败' /tmp/sp-stk.log | tail -1)"
+else
+  err "贴图自测失败——见 /tmp/sp-stk.log"
+  grep -E 'FAIL' /tmp/sp-stk.log | head -5 | sed 's/^/     /'
+fi
 if node --input-type=module -e "import('fit-file-parser')" >/dev/null 2>&1; then
   if node scripts/fit-selftest.mjs > /tmp/sp-fit.log 2>&1; then
     ok "FIT 自测：$(grep -oE '[0-9]+ 通过 / [0-9]+ 失败' /tmp/sp-fit.log | tail -1)"

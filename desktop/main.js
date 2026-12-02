@@ -492,12 +492,24 @@ function setupUpdateProgressPush() {
 
 
 // ──────────────────────── 窗口 ────────────────────────
+function focusMainWindow() {
+    if (!win || win.isDestroyed()) return;
+    try {
+        if (win.isMinimized()) win.restore();
+        win.show();
+        if (typeof app.focus === 'function') app.focus({ steal: true });
+        win.setAlwaysOnTop(true);
+        win.focus();
+        win.setAlwaysOnTop(false);
+    } catch (e) { log(`focus window err: ${e.message}`); }
+}
+
 function createWindow() {
     if (win && !win.isDestroyed()) {
-        win.show();
-        win.focus();
+        focusMainWindow();
         return;
     }
+    log(`createWindow -> ${BASE_URL}`);
     win = new BrowserWindow({
         width: 1280,
         height: 860,
@@ -514,7 +526,23 @@ function createWindow() {
         },
     });
     win.removeMenu();
-    win.once('ready-to-show', () => win.show());
+    let shown = false;
+    const ensureShown = (why) => {
+        if (shown || !win || win.isDestroyed()) return;
+        shown = true;
+        log(`show window (${why})`);
+        focusMainWindow();
+    };
+    win.once('ready-to-show', () => ensureShown('ready-to-show'));
+    // 兜底：部分显卡/Win 休眠恢复下 ready-to-show 延迟或丢失，2 秒后强行显示
+    setTimeout(() => ensureShown('timeout-fallback'), 2000);
+    win.webContents.on('did-fail-load', (_e, code, desc) => {
+        log(`did-fail-load: ${code} ${desc}`);
+        ensureShown('did-fail-load');
+    });
+    win.webContents.on('render-process-gone', (_e, details) => {
+        log(`render-process-gone: ${details && details.reason}`);
+    });
     win.webContents.setWindowOpenHandler(({ url }) => {
         if (/^https?:/i.test(url)) shell.openExternal(url);   // Strava 授权/外链走系统浏览器
         return { action: 'deny' };
@@ -531,7 +559,9 @@ function createWindow() {
             win.hide();
         }
     });
-    win.loadURL(BASE_URL).catch(() => {
+    win.loadURL(BASE_URL).catch((err) => {
+        log(`loadURL failed: ${err && err.message}`);
+        ensureShown('load-catch');
         win.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(
             `<body style="font-family:sans-serif;padding:40px"><h3>服务未就绪</h3><p>请从托盘图标菜单「启动服务」后重试。</p></body>`));
     });
@@ -606,7 +636,10 @@ if (!gotLock) {
     app.quit();
 } else {
     app.on('second-instance', () => {
+        log(`second-instance (state=${state})`);
         if (state === 'running' || state === 'external') createWindow();
+        else if (state === 'stopped') startServer();
+        else if (win && !win.isDestroyed()) focusMainWindow();
     });
 
     app.whenReady().then(async () => {

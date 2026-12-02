@@ -6,6 +6,23 @@
 
 ---
 
+## 3.1.0 (2026-12-02)
+
+> 新增「透明贴图」本地工作室、真实照片自由叠图排版与桌面窗口唤醒修复。
+
+### 更新点
+- `www/sticker.js` & `www/sticker-ui.js` & `www/index.html`：新增「透明贴图」tab（9 套版式、Strava 三色矢量 SVG 品牌、字体选择、FIT/GPX/本地活动库导入、赛段裁切与 CP 打卡点、闭环起终点拆分、轨迹/文字/整张贴图位置与缩放微调、照片真实比例不裁切「大图编辑」与「导出合成照片」）。
+- `www/fit.js` & `www/gpx.js`：扩展 FIT 贴图全量传感器点、无时间戳 Course 与 `course_point(32)`，GPX 支持 `<time>`/`<extensions>` 与沿线 `<wpt>`/`<rtept>` 打卡点。
+- `server/app.js`：新增 `/api/sticker/db-summary` 与 `/api/sticker/activity`（读取本地活动与 `sticker-cache` Streams 缓存）。
+- `desktop/main.js`：补充 `focusMainWindow()`、2s `timeout-fallback` 显示兜底与 `second-instance` 启动恢复。
+- `.github/workflows/test.yml` & `scripts/release-check.sh`：接入 `scripts/sticker-selftest.mjs`。
+
+### 验证
+- `sticker-selftest` 104 / `ui-selftest` 71 / `gpx-selftest` 42 / `fit-selftest` 175 全绿；`node --check` 与 `release-check.sh` 14 项审查通过。
+- Windows 本地桌面端 `C:\Users\YangYu\AppData\Local\Programs\StravaPanel` 热同步启动验证通过（窗口句柄非零、`127.0.0.1:20227` 返回 200）。
+
+---
+
 ## 3.0.1 (2026-12-01)
 
 > 修复大断点 FIT 文件合并、跨设备距离续算与地图/剖面断点展示。

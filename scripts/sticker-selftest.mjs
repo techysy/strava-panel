@@ -1,0 +1,336 @@
+/* 透明 PNG 贴图内核自验证（零外部文件依赖，可在 Node/CI 直接执行）
+ * 用法：node scripts/sticker-selftest.mjs
+ * 覆盖：FIT 全量逐点提取 / GPX 时间与扩展传感器解析 / 赛段精确裁切重算 /
+ *       跨 >=60s 断点与 trkseg 防虚增 / 公制英制切换 / 5 套版式透明画布渲染
+ */
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+const FIT = require('../www/fit.js');
+const GPX = require('../www/gpx.js');
+const Sticker = require('../www/sticker.js');
+
+let pass = 0, fail = 0;
+const ok = (c, msg, extra) => {
+  if (c) { pass++; console.log('  PASS ' + msg); }
+  else { fail++; console.log('  FAIL ' + msg + (extra !== undefined ? '  → ' + JSON.stringify(extra) : '')); }
+};
+const near = (a, b, eps) => a != null && Math.abs(a - b) <= eps;
+
+// 构造合法 FIT 字节的微型构建器
+const SEMI = Math.pow(2, 31) / 180;
+function makeFit(recs, sport = 2, calories = 420) {
+  const recFields = [
+    { num: 253, size: 4, base: 6 },
+    { num: 0, size: 4, base: 5 },
+    { num: 1, size: 4, base: 5 },
+    { num: 2, size: 2, base: 4 },
+    { num: 3, size: 1, base: 2 },
+    { num: 4, size: 1, base: 2 },
+    { num: 5, size: 4, base: 6 },
+    { num: 6, size: 2, base: 4 },
+    { num: 7, size: 2, base: 4 },
+  ];
+  const sessFields = [
+    { num: 253, size: 4, base: 6 },
+    { num: 5, size: 1, base: 0 },
+    { num: 11, size: 2, base: 4 },
+  ];
+  const fidFields = [
+    { num: 0, size: 1, base: 0 },
+    { num: 1, size: 2, base: 4 },
+    { num: 2, size: 2, base: 4 },
+    { num: 4, size: 4, base: 6 },
+  ];
+  const msgs = [
+    { type: 'def', local: 0, global: 0, fields: fidFields },
+    { type: 'data', local: 0, global: 0, fields: fidFields, data: { 0: 4, 1: 1, 2: 1000, 4: 1165000000 } },
+    { type: 'def', local: 1, global: 20, fields: recFields },
+    ...recs.map(r => ({
+      type: 'data', local: 1, global: 20, fields: recFields,
+      data: {
+        253: r.ts,
+        0: r.lat != null ? Math.round(r.lat * SEMI) : null,
+        1: r.lon != null ? Math.round(r.lon * SEMI) : null,
+        2: r.ele != null ? Math.round((r.ele + 500) * 5) : null,
+        3: r.hr ?? null,
+        4: r.cad ?? null,
+        5: r.distM != null ? Math.round(r.distM * 100) : null,
+        6: r.spd != null ? Math.round(r.spd * 1000) : null,
+        7: r.pw ?? null,
+      },
+    })),
+    { type: 'def', local: 2, global: 18, fields: sessFields },
+    { type: 'data', local: 2, global: 18, fields: sessFields, data: { 253: recs[recs.length - 1].ts, 5: sport, 11: calories } },
+  ];
+  FIT.tagDefs({ messages: msgs });
+  return FIT.serialize(msgs);
+}
+
+// 构造最小 Canvas 2D 桩，追踪 clearRect / fillText / 线路径渲染
+function makeCanvasStub() {
+  const ops = [];
+  const grad = { addColorStop() {} };
+  const ctx = {
+    clearRect(x, y, w, h) { ops.push({ op: 'clearRect', x, y, w, h }); },
+    save() {}, restore() {},
+    scale(sx, sy) { ops.push({ op: 'scale', sx, sy }); },
+    translate(tx, ty) { ops.push({ op: 'translate', tx, ty }); },
+    beginPath() {}, closePath() {}, moveTo() {}, lineTo() {}, arc() {}, arcTo() {},
+    setLineDash() {},
+    measureText(s) { return { width: String(s || '').length * 10 }; },
+    stroke() { ops.push({ op: 'stroke' }); },
+    fill() { ops.push({ op: 'fill' }); },
+    createLinearGradient() { return grad; },
+    fillText(txt) { ops.push({ op: 'text', txt: String(txt) }); },
+    strokeText() {},
+  };
+  return {
+    width: 0, height: 0,
+    getContext: (kind) => kind === '2d' ? ctx : null,
+    _ops: ops,
+  };
+}
+
+console.log('# Sticker selftest');
+
+// ---- 1. FIT 全量逐点提取 + 赛段裁切精确统计 ----
+{
+  // 构造 2 段共 10 个点：前 5 点平路缓行，第 5->6 点间隔 300s（大断点且距离从断点处跳变），后 5 点爬坡强出力
+  const baseTs = 1165000000;
+  const recs = [
+    { ts: baseTs + 0,   lat: 30.000, lon: 120.000, ele: 100, distM: 0,    spd: 5.0, pw: 120, hr: 125, cad: 80 },
+    { ts: baseTs + 10,  lat: 30.001, lon: 120.000, ele: 100, distM: 100,  spd: 5.0, pw: 120, hr: 125, cad: 80 },
+    { ts: baseTs + 20,  lat: 30.002, lon: 120.000, ele: 100, distM: 200,  spd: 5.0, pw: 120, hr: 125, cad: 80 },
+    { ts: baseTs + 30,  lat: 30.003, lon: 120.000, ele: 100, distM: 300,  spd: 5.0, pw: 120, hr: 125, cad: 80 },
+    { ts: baseTs + 40,  lat: 30.004, lon: 120.000, ele: 100, distM: 400,  spd: 5.0, pw: 120, hr: 125, cad: 80 },
+    // 断点 300s（不应计入距离增量、移动时间或爬升台阶）
+    { ts: baseTs + 340, lat: 30.050, lon: 120.050, ele: 500, distM: 1000, spd: 8.0, pw: 300, hr: 165, cad: 95 },
+    { ts: baseTs + 350, lat: 30.052, lon: 120.050, ele: 520, distM: 1200, spd: 8.0, pw: 300, hr: 165, cad: 95 },
+    { ts: baseTs + 360, lat: 30.054, lon: 120.050, ele: 540, distM: 1400, spd: 8.0, pw: 300, hr: 165, cad: 95 },
+    { ts: baseTs + 370, lat: 30.056, lon: 120.050, ele: 560, distM: 1600, spd: 8.0, pw: 300, hr: 165, cad: 95 },
+    { ts: baseTs + 380, lat: 30.058, lon: 120.050, ele: 580, distM: 1800, spd: 8.0, pw: 300, hr: 165, cad: 95 },
+  ];
+  const u8 = makeFit(recs, 2, 550);
+  const track = Sticker.parseFitTrack(u8, 'commute-climb.fit', FIT);
+  ok(track.pts.length === 10 && track.hasPower && track.hasHr && track.hasCad, 'FIT 解析保留全量传感器点位');
+
+  // 全段统计：距离 = 400 + 800 = 1200m (1.20km)，移动时间 = 40+40 = 80s，爬升 = 80m（400m 断点台阶不计入）
+  const full = Sticker.computeStats(track, 0, 9);
+  ok(near(full.distanceKm, 1.2, 0.02), '全段距离排除跨断点 600m 虚增 (1.20km)', full.distanceKm);
+  ok(full.moveTimeSec === 80, '全段移动时间排除 300s 断点 (80s)', full.moveTimeSec);
+  ok(full.elevGain === 80, '全段爬升排除 400m 断点台阶 (+80m)', full.elevGain);
+  ok(full.segments.length === 2, '全段轨迹按 60s 断点拆成 2 条连续段', full.segments.length);
+
+  // 裁切独立爬坡赛段 [5..9]：0.80km / 40s / +80m / 均速 72.0 km/h / 均功 300W / 心率 165 / 踏频 95 / 净坡度 +10.0%
+  const climb = Sticker.computeStats(track, 5, 9);
+  ok(near(climb.distanceKm, 0.8, 0.01), '裁切爬坡段距离 = 0.80km', climb.distanceKm);
+  ok(climb.moveTimeSec === 40, '裁切爬坡段用时 = 40s', climb.moveTimeSec);
+  ok(climb.elevGain === 80, '裁切爬坡段爬升 = 80m', climb.elevGain);
+  ok(near(climb.avgSpeedKmh, 72.0, 0.5), '裁切爬坡段均速 = 72.0 km/h', climb.avgSpeedKmh);
+  ok(climb.avgPower === 300 && climb.avgHr === 165 && climb.avgCadence === 95, '裁切爬坡段独立均功/心率/踏频正确', { pw: climb.avgPower, hr: climb.avgHr, cad: climb.avgCadence });
+  ok(near(climb.avgGradePct, 10.0, 0.2), '裁切爬坡段净坡度 = +10.0%', climb.avgGradePct);
+
+  // 穿插缺失 distance 的纯心率采样不应把 GPS 距离叠加到真实 distance 累计值上
+  const mixed = [
+    { ts: baseTs + 0, lat: 30.000, lon: 120.000, ele: 100, distM: 0, spd: 5.0, hr: 130 },
+    { ts: baseTs + 1, lat: 30.001, lon: 120.000, ele: 100, distM: null, spd: 5.0, hr: 131 },
+    { ts: baseTs + 2, lat: 30.002, lon: 120.000, ele: 100, distM: 200, spd: 5.0, hr: 132 },
+  ];
+  const mTrack = Sticker.parseFitTrack(makeFit(mixed, 2, 100), 'mixed-null.fit', FIT);
+  const mStats = Sticker.computeStats(mTrack, 0, 2);
+  ok(near(mStats.distanceKm, 0.2, 0.01), 'FIT 穿插缺失 distance 记录不重复累加 GPS (0.20km)', mStats.distanceKm);
+}
+
+// ---- 2. GPX 扩展传感器 + 多段 + 配速/英制格式化 ----
+{
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>
+  <gpx version="1.1"><trk><name>Morning Tempo</name><type>running</type>
+    <trkseg>
+      <trkpt lat="30.0000" lon="120.0000"><ele>50</ele><time>2026-12-01T08:00:00Z</time><extensions><gpxtpx:TrackPointExtension><gpxtpx:hr>150</gpxtpx:hr><gpxtpx:cad>180</gpxtpx:cad><power>240</power></gpxtpx:TrackPointExtension></extensions></trkpt>
+      <trkpt lat="30.0045" lon="120.0000"><ele>60</ele><time>2026-12-01T08:02:00Z</time><extensions><gpxtpx:TrackPointExtension><gpxtpx:hr>156</gpxtpx:hr><gpxtpx:cad>182</gpxtpx:cad><power>260</power></gpxtpx:TrackPointExtension></extensions></trkpt>
+      <trkpt lat="30.0090" lon="120.0000"><ele>80</ele><time>2026-12-01T08:04:00Z</time><extensions><gpxtpx:TrackPointExtension><gpxtpx:hr>162</gpxtpx:hr><gpxtpx:cad>184</gpxtpx:cad><power>280</power></gpxtpx:TrackPointExtension></extensions></trkpt>
+    </trkseg>
+    <trkseg>
+      <trkpt lat="31.0000" lon="121.0000"><ele>20</ele><time>2026-12-01T08:10:00Z</time></trkpt>
+    </trkseg>
+  </trk></gpx>`;
+  const gtrack = Sticker.parseGpxTrack(xml, 'run.gpx', GPX);
+  ok(gtrack.title === 'Morning Tempo' && gtrack.sport === 'running', 'GPX 标题与跑步类型提取正确', { title: gtrack.title, sport: gtrack.sport });
+  ok(gtrack.hasTime && gtrack.hasHr && gtrack.hasCad && gtrack.hasPower, 'GPX <time> 与扩展心率/踏频/功率解析正常');
+
+  const seg = Sticker.computeStats(gtrack, 0, 2);
+  ok(near(seg.distanceKm, 1.0, 0.02), 'GPX 前 3 点直线距离 ~1.00km', seg.distanceKm);
+  ok(seg.moveTimeSec === 240 && seg.elevGain === 30, 'GPX 裁切用时 240s / 爬升 30m', { t: seg.moveTimeSec, g: seg.elevGain });
+  ok(near(seg.avgPaceSec, 240, 5), '跑步自动计算配速 ~4:00/km', seg.avgPaceSec);
+
+  const itemsMetric = Sticker.resolveMetricList(seg, { unit: 'metric', sport: gtrack.sport, lang: 'en' });
+  const itemsImp = Sticker.resolveMetricList(seg, { unit: 'imperial', sport: gtrack.sport, lang: 'en', metrics: ['distance', 'elevGain', 'avgCadence'] });
+  ok(itemsMetric.some(x => x.key === 'pace' && x.unit === '/km'), '跑步默认显示配速 /km');
+  ok(itemsImp.find(x => x.key === 'distance')?.unit === 'mi' && itemsImp.find(x => x.key === 'elevGain')?.unit === 'ft', '英制单位 mi / ft 正确');
+  ok(itemsImp.find(x => x.key === 'avgCadence')?.unit === 'spm', '跑步步频单位为 spm');
+}
+
+// ---- 3. 5 套贴图版式透明画布渲染检查 ----
+{
+  const xml = `<gpx><trk><name>Test Ride</name><trkseg>
+    <trkpt lat="30.00" lon="120.00"><ele>100</ele><time>2026-12-01T08:00:00Z</time><extensions><power>220</power><hr>148</hr></extensions></trkpt>
+    <trkpt lat="30.01" lon="120.01"><ele>150</ele><time>2026-12-01T08:03:00Z</time><extensions><power>250</power><hr>158</hr></extensions></trkpt>
+    <trkpt lat="30.02" lon="120.00"><ele>120</ele><time>2026-12-01T08:06:00Z</time><extensions><power>200</power><hr>142</hr></extensions></trkpt>
+  </trkseg></trk></gpx>`;
+  const trk = Sticker.parseGpxTrack(xml, 'test.gpx', GPX);
+  const st = Sticker.computeStats(trk, 0, 2);
+  for (const p of Sticker.PRESETS) {
+    const cv = makeCanvasStub();
+    let err = null;
+    try {
+      const dim = Sticker.renderCanvas(cv, trk, st, { preset: p.id, routeColor: 'elev', scale: 2, showEndpoints: true });
+      ok(dim.width > 0 && dim.height > 0, `版式 ${p.id} 尺寸合法 (${dim.width}x${dim.height})`);
+    } catch (e) { err = e.message; }
+    ok(!err, `版式 ${p.id} 渲染无异常`, err);
+    const cleared = cv._ops[0] && cv._ops[0].op === 'clearRect';
+    const drewStroke = cv._ops.some(o => o.op === 'stroke');
+    const drewText = cv._ops.some(o => o.op === 'text');
+    ok(cleared && drewStroke && drewText, `版式 ${p.id} 先清透明底再画轨迹与数据`);
+  }
+}
+
+// ---- 4. 路书 CP 点（GPX <wpt> 与 FIT course_point）提取、裁切与绘制 ----
+{
+  const gpxRoute = `<?xml version="1.0" encoding="UTF-8"?>
+  <gpx version="1.1"><trk><name>环湖 100 路书</name><trkseg>
+    <trkpt lat="30.0000" lon="120.0000"><ele>100</ele></trkpt>
+    <trkpt lat="30.0100" lon="120.0000"><ele>180</ele></trkpt>
+    <trkpt lat="30.0200" lon="120.0000"><ele>260</ele></trkpt>
+    <trkpt lat="30.0300" lon="120.0000"><ele>150</ele></trkpt>
+  </trkseg></trk>
+  <wpt lat="30.0001" lon="120.0000"><name>CP1 补给点</name><ele>105</ele></wpt>
+  <wpt lat="30.0202" lon="120.0000"><name>CP2 垭口</name><ele>265</ele></wpt>
+  <wpt lat="31.5000" lon="121.5000"><name>远端无效点</name></wpt>
+  </gpx>`;
+  const rt = Sticker.parseGpxTrack(gpxRoute, 'route-cp.gpx', GPX);
+  ok(rt.cps && rt.cps.length === 2, 'GPX <wpt> 识别 2 个沿线 CP 点并过滤远端噪点', rt.cps?.map(c => c.name));
+  ok(rt.cps[0].idx === 0 && rt.cps[1].idx === 2, 'CP 点正确吸附到最近轨迹点下标', rt.cps?.map(c => c.idx));
+
+  // 裁切 [1..3]：只保留 CP2 垭口，且相对起点距离重算为第 1→2 段 (~1.11km)，不含区间外 CP1
+  const cropSt = Sticker.computeStats(rt, 1, 3);
+  ok(cropSt.cps.length === 1 && cropSt.cps[0].name === 'CP2 垭口', '裁切只保留区间内 CP 点', cropSt.cps);
+  ok(near(cropSt.cps[0].segKm, 1.11, 0.05), '裁切段 CP 相对公里数重算准确 (~1.11km)', cropSt.cps[0].segKm);
+
+  // 画布渲染需包含 CP2 标注文字（轨迹 + 海拔剖面）
+  const cvClimb = makeCanvasStub();
+  Sticker.renderCanvas(cvClimb, rt, cropSt, { preset: 'climb', showCps: true });
+  const textDrawn = cvClimb._ops.filter(o => o.op === 'text').map(o => o.txt);
+  ok(textDrawn.some(s => s.includes('CP2 垭口')), 'climb 贴图绘制 CP 点标注', textDrawn);
+
+  // FIT Course + course_point (global 32)，含 summit CP 与默认静默的转向提示 left
+  const cpFields = [
+    { num: 2, size: 4, base: 5 },
+    { num: 3, size: 4, base: 5 },
+    { num: 4, size: 4, base: 6 },
+    { num: 5, size: 1, base: 0 },
+    { num: 6, size: 16, base: 7 },
+  ];
+  const recFields = [
+    { num: 0, size: 4, base: 5 },
+    { num: 1, size: 4, base: 5 },
+    { num: 2, size: 2, base: 4 },
+  ];
+  const fidFields = [
+    { num: 0, size: 1, base: 0 },
+    { num: 1, size: 2, base: 4 },
+    { num: 2, size: 2, base: 4 },
+    { num: 4, size: 4, base: 6 },
+  ];
+  const cMsgs = [
+    { type: 'def', local: 0, global: 0, fields: fidFields },
+    { type: 'data', local: 0, global: 0, fields: fidFields, data: { 0: 6, 1: 1, 2: 1000, 4: 1165000000 } },
+    { type: 'def', local: 1, global: 20, fields: recFields },
+    { type: 'data', local: 1, global: 20, fields: recFields, data: { 0: Math.round(30.00 * SEMI), 1: Math.round(120.00 * SEMI), 2: 3000 } },
+    { type: 'data', local: 1, global: 20, fields: recFields, data: { 0: Math.round(30.02 * SEMI), 1: Math.round(120.00 * SEMI), 2: 3500 } },
+    { type: 'def', local: 2, global: 32, fields: cpFields },
+    { type: 'data', local: 2, global: 32, fields: cpFields, data: { 2: Math.round(30.02 * SEMI), 3: Math.round(120.00 * SEMI), 4: 222000, 5: 1, 6: 'Summit CP' } },
+    { type: 'data', local: 2, global: 32, fields: cpFields, data: { 2: Math.round(30.01 * SEMI), 3: Math.round(120.00 * SEMI), 4: 111000, 5: 6, 6: 'Turn Left' } },
+  ];
+  FIT.tagDefs({ messages: cMsgs });
+  const courseU8 = FIT.serialize(cMsgs);
+  const cTrack = Sticker.parseFitTrack(courseU8, 'course.fit', FIT);
+  ok(cTrack.pts.length === 2, '兼容无 timestamp 的 FIT Course 路书轨迹点');
+  ok(cTrack.cps.length === 2, '提取 FIT course_point 标记点', cTrack.cps.map(c => c.name));
+  const cStats = Sticker.computeStats(cTrack, 0, 1);
+  ok(cStats.cps.length === 1 && cStats.cps[0].name === 'Summit CP', '默认启用 summit 打卡点、静默 left 转向提示', cStats.cps);
+}
+
+// ---- 5. 骑行库 DB 关联、CO2 减排、9 套版式、字体与三色 Logo、闭环起终点防重合 ----
+{
+  const dbPayload = {
+    activity: {
+      id: 999001, name: '城市通勤绿道', type: 'Ride',
+      distance: 15260, moving_time: 3146, elapsed_time: 3200,
+      total_elevation_gain: 126, start_date: '2026-12-01T06:00:00Z',
+      average_speed: 4.85, average_watts: 150, kilojoules: 470, average_heartrate: 138,
+    },
+    streams: {
+      latlng: { data: [[30.00, 120.00], [30.02, 120.02], [30.0001, 120.0001]] },
+      altitude: { data: [50, 176, 52] },
+      time: { data: [0, 1500, 3146] },
+      distance: { data: [0, 8000, 15260] },
+      watts: { data: [140, 180, 130] },
+      heartrate: { data: [130, 150, 134] },
+    },
+    dbStats: { year: '2026', yearKm: 2840.5, yearCount: 78, monthKm: 125.4 },
+  };
+  const dbTrack = Sticker.parseDbActivity(dbPayload);
+  ok(dbTrack.kind === 'db' && dbTrack.hasGps && dbTrack.pts.length === 3, '骑行库 DB+Streams 导入正常');
+  const dbSt = Sticker.computeStats(dbTrack, 0, 2);
+  const co2 = Sticker.formatMetric('co2Saved', dbSt, { unit: 'metric' });
+  const ytd = Sticker.formatMetric('yearTotalKm', dbSt, { unit: 'metric' });
+  ok(co2 && co2.value === '3.32', 'CO2 减排换算准确 (15.26km → 3.32 kg CO2)', co2);
+  ok(ytd && ytd.value === '2840.5', '关联数据库年度累计公里数准确', ytd);
+
+  // 全部 9 套版式 + 各字体/三色品牌 + 闭环起终点渲染无报错
+  ok(Sticker.PRESETS.length === 9 && Sticker.FONTS.length >= 5 && Sticker.BRAND_STYLES.length === 5, '9 套版式 / 5 种字体 / 三色 Strava 品牌就绪');
+  for (const p of Sticker.PRESETS) {
+    for (const f of ['sans', 'sport', 'serif', 'mono']) {
+      const cv = makeCanvasStub();
+      let err = null;
+      try {
+        Sticker.renderCanvas(cv, dbTrack, dbSt, {
+          preset: p.id, font: f, brandStyle: 'strava-orange',
+          showStart: true, showEnd: true, showRoute: true,
+        });
+      } catch (e) { err = e.message; }
+      ok(!err, `版式 ${p.id} + 字体 ${f} 渲染无异常`, err);
+    }
+  }
+
+  // 轨迹与文字图层位置/大小微调
+  const segBox = { x: 0, y: 0, w: 400, h: 400 };
+  const openSegs = [[{ lat: 30.0, lon: 120.0 }, { lat: 30.02, lon: 120.02 }]];
+  const baseProj = Sticker.projectSegments(openSegs, segBox, {});
+  const shiftedProj = Sticker.projectSegments(openSegs, segBox, { routeX: 45, routeY: -30 });
+  ok(near(shiftedProj.paths[0][0].x - baseProj.paths[0][0].x, 45, 0.05), '轨迹 X 轴微调准确 (+45px)');
+  ok(near(shiftedProj.paths[0][0].y - baseProj.paths[0][0].y, -30, 0.05), '轨迹 Y 轴微调准确 (-30px)');
+  const scaledProj = Sticker.projectSegments(openSegs, segBox, { routeScale: 1.5 });
+  const baseSpanX = Math.abs(baseProj.end.x - baseProj.start.x);
+  const scaledSpanX = Math.abs(scaledProj.end.x - scaledProj.start.x);
+  ok(baseSpanX > 1 && near(scaledSpanX / baseSpanX, 1.5, 0.02), '轨迹大小缩放比例准确 (1.5x)');
+  const cvTune = makeCanvasStub();
+  Sticker.renderCanvas(cvTune, dbTrack, dbSt, {
+    preset: 'classic', textScale: 1.35, textX: 42, textY: -28,
+    routeScale: 0.8, routeX: -18, routeY: 22,
+  });
+  ok(cvTune._ops.some(o => o.op === 'scale' && near(o.sx, 1.35, 0.001) && near(o.sy, 1.35, 0.001)), '文字层大小缩放生效 (1.35x)');
+  ok(cvTune._ops.some(o => o.op === 'translate' && near(o.tx, 360 + 42, 0.1) && near(o.ty, 520 - 28, 0.1)), '文字层 XY 偏移生效 (+42/-28)');
+
+  // 真实照片叠层定位与比例自适应
+  const pBoxCenter = Sticker.calcPhotoStickerBox(1920, 1080, 720, 1040, { stickerScale: 1, stickerX: 0, stickerY: 0 });
+  ok(near(pBoxCenter.leftPct, 50, 0.01) && near(pBoxCenter.topPct, 50, 0.01), '照片中心贴图百分比定位准确 (50%, 50%)');
+  ok(near(pBoxCenter.w / pBoxCenter.h, 720 / 1040, 0.001), '横屏照片上保持贴图原始宽高比');
+  const pBoxCorner = Sticker.calcPhotoStickerBox(1080, 1920, 860, 860, { stickerScale: 0.5, stickerX: -32, stickerY: 35 });
+  ok(near(pBoxCorner.leftPct, 18, 0.01) && near(pBoxCorner.topPct, 85, 0.01), '竖屏照片支持自由拖拽至左下角 (18%, 85%)');
+  ok(near(pBoxCorner.w / 1080, 0.78 * 0.5, 0.01), '竖屏照片贴图缩放尺寸比例准确');
+}
+
+console.log(`\n=== ${pass} 通过 / ${fail} 失败 ===`);
+process.exit(fail ? 1 : 0);

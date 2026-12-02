@@ -1764,12 +1764,97 @@ ${trkpts}
     };
   }
 
+  // 全量逐点数据提取（供透明贴图赛段裁切精确统计：不抽稀，保留 GPS/传感器/单调里程与 course_point CP 点）
+  function stickerData(u8) {
+    const p = parseReadonly(u8);
+    // 兼容无 timestamp 的纯 FIT Course 路书轨迹点（至少有经纬度）
+    const recs = p.messages.filter(m => m.type === 'data' && m.global === MSG.record
+      && (m.data[REC.timestamp] != null || (m.data[REC.position_lat] != null && m.data[REC.position_long] != null)));
+    const sess = p.messages.find(m => m.type === 'data' && m.global === MSG.session);
+    const sportMsg = p.messages.find(m => m.type === 'data' && m.global === MSG.sport);
+    const courseMsg = p.messages.find(m => m.type === 'data' && m.global === 31);
+    const sportCode = sess?.data?.[5] ?? sportMsg?.data?.[0] ?? courseMsg?.data?.[4] ?? null;
+    const sportMap = { 1: 'running', 2: 'cycling', 5: 'swimming', 11: 'walking', 17: 'hiking' };
+    const sport = sportMap[sportCode] || '';
+    const calories = (sess?.data?.[11] != null && Number.isFinite(sess.data[11]) && sess.data[11] > 0)
+      ? Math.round(sess.data[11]) : null;
+    const sportName = (typeof courseMsg?.data?.[5] === 'string' && courseMsg.data[5].trim())
+      ? courseMsg.data[5].trim()
+      : (typeof sportMsg?.data?.[3] === 'string' ? sportMsg.data[3].trim() : '');
+
+    // 提取 FIT course_point (global 32) 路书标记/CP 点
+    const cpTypeMap = {
+      0: 'generic', 1: 'summit', 2: 'valley', 3: 'water', 4: 'food', 5: 'danger',
+      6: 'left', 7: 'right', 8: 'straight', 9: 'first_aid',
+      10: 'climb', 11: 'climb', 12: 'climb', 13: 'climb', 14: 'climb', 15: 'sprint',
+    };
+    const coursePoints = [];
+    for (const m of p.messages) {
+      if (m.type !== 'data' || m.global !== 32 || !m.data) continue;
+      const d = m.data;
+      const la = d[2], lo = d[3];
+      let lat = null, lon = null;
+      if (la != null && lo != null) {
+        const a = la / SEMI, b = lo / SEMI;
+        if (validLatLon(a, b)) { lat = a; lon = b; }
+      }
+      const distM = (d[4] != null && Number.isFinite(d[4])) ? d[4] / 100 : null;
+      const name = typeof d[6] === 'string' ? d[6].trim() : '';
+      const type = cpTypeMap[d[5]] || 'generic';
+      if (lat != null || distM != null || name) {
+        coursePoints.push({ lat, lon, distM, name, type });
+      }
+    }
+
+    // 整理单调累计距离（米）并屏蔽单点归零传感器毛刺
+    let accDistCm = 0, lastRawDist = null;
+    const pts = [];
+    for (let i = 0; i < recs.length; i++) {
+      const r = recs[i];
+      const d = r.data;
+      const rawDist = d[REC.distance];
+      let distM = null;
+      const glitchDrop = lastRawDist != null && rawDist != null && rawDist < lastRawDist
+        && isTransientDistDrop(recs, i, lastRawDist, false);
+      if (rawDist != null && Number.isFinite(rawDist) && !glitchDrop) {
+        if (lastRawDist != null) {
+          if (rawDist >= lastRawDist) accDistCm += (rawDist - lastRawDist);
+          else accDistCm += rawDist;
+        } else {
+          accDistCm = rawDist;
+        }
+        lastRawDist = rawDist;
+        distM = accDistCm / 100;
+      }
+      const la = d[REC.position_lat], lo = d[REC.position_long];
+      let lat = null, lon = null;
+      if (la != null && lo != null) {
+        const a = la / SEMI, b = lo / SEMI;
+        if (validLatLon(a, b)) { lat = a; lon = b; }
+      }
+      const spd = d[73] != null ? d[73] / 1000 : (d[6] != null ? d[6] / 1000 : null);
+      pts.push({
+        idx: i,
+        ts: d[REC.timestamp] != null ? FIT.fitToUnix(d[REC.timestamp]) : null,
+        lat, lon,
+        ele: eleOf(d),
+        distM,
+        spd,
+        hr: d[REC.heart_rate] != null ? d[REC.heart_rate] : null,
+        cad: d[REC.cadence] != null ? d[REC.cadence] : null,
+        pw: d[REC.power] != null ? d[REC.power] : null,
+        temp: d[REC.temperature] != null ? d[REC.temperature] : null,
+      });
+    }
+    return { pts, sport, sportName, calories, coursePoints };
+  }
+
   return {
     crc16, parse, serialize, tagDefs, BASE, MSG, REC,
     fitToUnix, unixToFit, FIT_EPOCH,
     stripFields, split, splitAt, gapIndices, combine, toGpx, toTcx, summarize, trackPoints, cropRange, trackPointsIndexed,
     fixGcj02, elevationTargets, applyElevation, allPositionTargets, rewriteElevation,
-    importSensors,
+    importSensors, stickerData,
   };
 })();
 

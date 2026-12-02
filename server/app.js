@@ -1937,6 +1937,89 @@ async function handleGet(req, res, rawPath, qs) {
     }
     return;
   }
+  if (rawPath === '/api/sticker/db-summary') {
+    if (!requireApiToken(req, res, qs, rawPath)) return;
+    try {
+      await ensureLocalData();
+      const ref = /^\d{4}-\d{2}/.test(String(qs.date || '')) ? String(qs.date) : new Date().toISOString().slice(0, 10);
+      const yr = ref.slice(0, 4);
+      const ym = ref.slice(0, 7);
+      const rawTypes = String(qs.types || '').split(',').map(s => s.trim()).filter(Boolean);
+      const types = rawTypes.length ? rawTypes : [];
+      const val = x => (x && typeof x === 'object' && 'v' in x ? x.v : (Number(x) || 0));
+      const ySt = db.stats(`${yr}-01-01`, `${yr}-12-31`, types);
+      const mSt = db.stats(`${ym}-01`, `${ym}-31`, types);
+      const aSt = db.stats(null, null, types);
+      sendJson(res, {
+        year: yr, month: ym,
+        yearKm: val(ySt.total_distance_km), yearCount: ySt.total_rides || 0,
+        yearElevM: val(ySt.total_elevation_m), yearHours: val(ySt.total_duration_h),
+        monthKm: val(mSt.total_distance_km), monthCount: mSt.total_rides || 0,
+        allKm: val(aSt.total_distance_km), allCount: aSt.total_rides || 0,
+      });
+    } catch (e) {
+      sendJson(res, { error: String(e.message || e) }, 500);
+    }
+    return;
+  }
+  if (rawPath === '/api/sticker/activity') {
+    if (!requireApiToken(req, res, qs, rawPath)) return;
+    try {
+      await ensureLocalData();
+      const id = Number(qs.id);
+      if (!Number.isFinite(id) || id <= 0) { sendJson(res, { error: '无效活动 id' }, 400); return; }
+      const act = db.getActivityById(id);
+      if (!act) { sendJson(res, { error: '本地数据库未找到该活动' }, 404); return; }
+
+      const dateStr = String(act.start_date_local || act.start_date || new Date().toISOString()).slice(0, 10);
+      const yr = dateStr.slice(0, 4);
+      const ym = dateStr.slice(0, 7);
+      const val = x => (x && typeof x === 'object' && 'v' in x ? x.v : (Number(x) || 0));
+      const ySt = db.stats(`${yr}-01-01`, `${yr}-12-31`, act.type ? [act.type] : []);
+      const mSt = db.stats(`${ym}-01`, `${ym}-31`, act.type ? [act.type] : []);
+      const aSt = db.stats(null, null, act.type ? [act.type] : []);
+      const dbStats = {
+        year: yr, month: ym,
+        yearKm: val(ySt.total_distance_km), yearCount: ySt.total_rides || 0,
+        yearElevM: val(ySt.total_elevation_m), yearHours: val(ySt.total_duration_h),
+        monthKm: val(mSt.total_distance_km), monthCount: mSt.total_rides || 0,
+        allKm: val(aSt.total_distance_km), allCount: aSt.total_rides || 0,
+      };
+
+      const cacheDir = path.join(DATA_DIR, 'sticker-cache');
+      const cacheFile = path.join(cacheDir, `${id}.json`);
+      let streams = null;
+      let streamSource = 'none';
+      if (fs.existsSync(cacheFile)) {
+        try {
+          streams = JSON.parse(fs.readFileSync(cacheFile, 'utf8'));
+          streamSource = 'cache';
+        } catch { streams = null; }
+      }
+      if (!streams) {
+        const [tok] = await getAccessToken();
+        if (tok) {
+          try {
+            streams = await apiGet(tok, `/activities/${id}/streams`, {
+              keys: 'latlng,altitude,time,distance,velocity_smooth,watts,heartrate,cadence',
+              key_by_type: 'true',
+            });
+            streamSource = 'strava';
+            try {
+              fs.mkdirSync(cacheDir, { recursive: true });
+              fs.writeFileSync(cacheFile, JSON.stringify(streams));
+            } catch { /* 写缓存失败不影响返回 */ }
+          } catch (e) {
+            streamSource = 'unavailable:' + (e.message || 'err');
+          }
+        }
+      }
+      sendJson(res, { activity: act, streams, streamSource, dbStats });
+    } catch (e) {
+      sendJson(res, { error: String(e.message || e) }, 500);
+    }
+    return;
+  }
   if (rawPath === '/api/sync') {
     if (!requireApiToken(req, res, qs, rawPath)) return;
     const tok = await requireStravaToken(res);
