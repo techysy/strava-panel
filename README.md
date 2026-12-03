@@ -5,11 +5,12 @@
 [![Platform](https://img.shields.io/badge/Platform-fnOS%20%7C%20Docker%20%7C%20Windows%20%7C%20macOS%20%7C%20Linux-orange.svg)](#全平台部署--multi-platform)
 [![Strava API](https://img.shields.io/badge/API-Strava-orange.svg)](https://developers.strava.com/)
 
-> Strava 骑行数据面板 — 凭据管理、Token 自动刷新、骑行统计可视化
+> Strava 骑行数据面板 — 凭据管理、Token 自动刷新、骑行统计可视化 + **独立透明运动数据贴图工作室（免凭据网页版直达）**
 >
-> Strava cycling panel — credential management, auto token refresh, riding stats visualization
+> Strava cycling panel — credential management, auto token refresh, riding stats visualization + **standalone transparent stats sticker studio (zero credentials required)**
 
-零依赖纯 Node.js 后端(ESM, Node ≥22.13, node:sqlite),一套代码多端部署:**飞牛 NAS (fnOS) / Docker / Windows·macOS·Linux 桌面托盘 / npm CLI**。
+- 🌐 **在线透明贴图网页版（独立仓库 · 免安装 · 免凭据）**：👉 **[https://shiyangyu.com/ride-sticker/](https://shiyangyu.com/ride-sticker/)**（[techysy/ride-sticker](https://github.com/techysy/ride-sticker) · 纯浏览器本地处理 FIT/GPX，无需 Strava API 凭据或服务器）
+- 🏠 **全平台数据面板**：零依赖纯 Node.js 后端（ESM, Node ≥22.13, node:sqlite），一套代码多端部署：**飞牛 NAS (fnOS) / Docker / Windows·macOS·Linux 桌面托盘 / npm CLI** · [English README](./README.en.md)
 
 <p align="center">
   <picture>
@@ -26,6 +27,22 @@
 洋芋 (YangYu) · 🚴 [Strava 主页](https://www.strava.com/athletes/121173304) · 🐂 [fnOS 应用系列](https://github.com/stars/techysy/lists/fnos-app)
 
 ---
+
+## 🎨 透明运动数据贴图（免凭据 · 打开即用）
+
+> **零门槛说明**：如果你只想把骑行 / 跑步 / 徒步数据做成透明贴图叠在照片或视频上，**完全不需要填写 Strava API 凭据、不需要 OAuth 授权、也不需要部署后端**。直接打开独立纯静态在线版 **[https://shiyangyu.com/ride-sticker/](https://shiyangyu.com/ride-sticker/)**（独立仓库：[techysy/ride-sticker](https://github.com/techysy/ride-sticker)），拖入本地 `.fit` 或 `.gpx` 文件（或点「试一试示例路线」）即可在浏览器本地完成全部操作，数据与照片永不上传服务器。
+
+- 🌐 **在线即用（GitHub Pages 纯静态）**：[https://shiyangyu.com/ride-sticker/](https://shiyangyu.com/ride-sticker/) · 深度适配桌面、iPad（横/竖屏）与手机 Safari（吸顶预览、分段抽屉、双指捏合缩放、iOS 系统分享与相册长按保存）
+- ✨ **17 套版式 × 14 套字体 × 自定义轨迹色**：内置磨砂玻璃卡、杂志海报、爬坡剖面、HUD 遥测、经典竖卡等 17 套版式，支持海拔渐变色或任意十六进制取色，支持自由拖拽居中磁吸与文字/轨迹图层微调
+- ✂️ **赛段裁切与海拔校准**：在 Leaflet 地图上拖动 `S`/`E` 端点或双滑块截取任意独立爬坡/间歇赛段，实时重算距离、爬升、均速/配速、功率与心率，并支持隧道尖峰插值校准与手动爬升覆盖
+- 🖼️ **真透明 Alpha PNG & 照片合成导出**：支持导出 `1x / 2x / 3x` 真透明底 PNG，或直接在浏览器内上传照片、选择 `9:16 / 3:4 / 4:5 / 1:1 / 16:9 / 原图` 画幅并导出高清合成照片
+
+<p align="center">
+  <img alt="透明运动数据贴图工作室（桌面端预览）" src="docs/screenshots/sticker-studio-desktop.png" width="560">
+  <img alt="透明运动数据贴图（手机端照片合成）" src="docs/screenshots/sticker-studio-mobile.png" width="210">
+  <br>
+  <sub>左：纯静态网页版桌面工作台（17 套版式 · 14 套字体 · 海拔渐变轨迹） · 右：手机端照片叠加合成与底部快捷导出</sub>
+</p>
 
 ## 功能 / Features
 
@@ -257,6 +274,8 @@ npm publish            # prepublishOnly 自动构建
 - [Hermes WebUI](https://github.com/techysy/hermes-webui-fnos) — Hermes 相关 fnOS 应用（WebUI 浏览器访问）
 - [fnOS 开发者文档](https://developer.fnnas.com/docs/guide)
 
-## License
+## License & Disclaimer
 
 MIT
+
+> 声明：本项目为独立开源工具，与 Strava, Inc. 无任何隶属、赞助或官方合作关系。Strava 相关名称及商标归其各自权利人所有。

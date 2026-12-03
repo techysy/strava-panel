@@ -24,9 +24,9 @@ let currentThemeMode = (() => {
 const I18N = {
   zh: {
     app_title: '透明运动数据贴图',
-    app_sub: '纯本地浏览器处理 · 支持 FIT / GPX 裁切与照片合成',
+    app_sub: '免凭据零门槛 · 纯浏览器本地处理 FIT / GPX 裁切与照片合成',
     stk_title: '透明 PNG 贴图',
-    stk_hint: '导入本地 FIT 或 GPX 文件，精细裁切任意赛段并重算距离、爬升、均速/配速与平均功率，一键生成透明背景 PNG 或直接合成照片（纯浏览器本地处理，不上传服务器）。',
+    stk_hint: '无需 Strava API 凭据或登录，直接导入本地 FIT 或 GPX 文件，精细裁切任意赛段并重算距离、爬升、均速/配速与平均功率，一键生成透明背景 PNG 或直接合成照片（纯浏览器本地处理，不上传服务器）。',
     stk_emptyTitle: '选择或拖入 FIT / GPX 文件，生成透明数据贴图',
     stk_emptyBody: '支持精细裁切独立爬坡或间歇赛段，实时计算距离、爬升、均速/配速、功率与心率，导出真透明 PNG 或叠加照片一键保存。',
     stk_addCard: '选择 FIT / GPX 文件',
@@ -192,10 +192,10 @@ const I18N = {
     modal_cancel: '取消',
   },
   en: {
-    app_title: 'Strava Sticker Studio',
-    app_sub: '100% Local in Browser · FIT / GPX Crop & Photo Overlay',
+    app_title: 'RideSticker Studio',
+    app_sub: 'No API Keys Required · 100% Local FIT / GPX Crop & Photo Overlay',
     stk_title: 'Transparent PNG Sticker',
-    stk_hint: 'Import local FIT or GPX files, crop any segment with recalculated distance, climb, speed/pace & power, and export a transparent PNG or composed photo locally.',
+    stk_hint: 'No Strava credentials or login needed — drop local FIT or GPX files, crop any segment with recalculated distance, climb, speed/pace & power, and export a transparent PNG or composed photo locally.',
     stk_emptyTitle: 'Choose or drop a FIT / GPX file to craft a transparent sticker',
     stk_emptyBody: 'Isolate any climb or segment, customize 17 layouts & 14 fonts, and export a true transparent RGBA PNG or composed photo on any device.',
     stk_addCard: 'Choose FIT / GPX',
@@ -548,7 +548,7 @@ window.loadDemoStickerTrack = async function loadDemoStickerTrack() {
   const cp1 = pts[24].match(/lat="([^"]+)" lon="([^"]+)"/);
   const cp2 = pts[50].match(/lat="([^"]+)" lon="([^"]+)"/);
   const xml = `<?xml version="1.0" encoding="UTF-8"?>
-<gpx version="1.1" creator="Strava Sticker Studio" xmlns="http://www.topografix.com/GPX/1/1" xmlns:gpxtpx="http://www.garmin.com/xmlschemas/TrackPointExtension/v1">
+<gpx version="1.1" creator="RideSticker Studio" xmlns="http://www.topografix.com/GPX/1/1" xmlns:gpxtpx="http://www.garmin.com/xmlschemas/TrackPointExtension/v1">
   <trk><name>龙井-梅灵南路绕圈爬坡</name><type>cycling</type><trkseg>${pts.join('')}</trkseg></trk>
   <wpt lat="${cp1[1]}" lon="${cp1[2]}"><name>CP1 龙井村</name><ele>195</ele></wpt>
   <wpt lat="${cp2[1]}" lon="${cp2[2]}"><name>CP2 梅灵垭口</name><ele>355</ele></wpt>

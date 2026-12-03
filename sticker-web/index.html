@@ -7,8 +7,8 @@
 <meta name="theme-color" content="#0a0a0d" media="(prefers-color-scheme: dark)">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<title>Strava Sticker Studio · 透明运动数据贴图</title>
-<link rel="icon" type="image/svg+xml" href="./static/favicon.svg">
+<title>透明运动数据贴图 · RideSticker Studio</title>
+<link rel="icon" type="image/svg+xml" href="./sticker-icon.svg">
 <link rel="stylesheet" href="./static/leaflet.css">
 <link rel="stylesheet" href="./sticker-web.css">
 </head>
@@ -37,11 +37,11 @@
   <header class="head">
     <div class="brand">
       <span class="logo" aria-hidden="true">
-        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#FC5200"/><path transform="translate(14 14) scale(1.5)" fill="#fff" d="M15.387 17.944l-2.089-4.116h-3.065L15.387 24l5.15-10.172h-3.066m-7.008-5.599l2.836 5.598h4.172L10.463 0l-7 13.828h4.169"/></svg>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="stkLg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#ff6a2b"/><stop offset="100%" stop-color="#e03d00"/></linearGradient></defs><rect width="64" height="64" rx="14" fill="url(#stkLg)"/><path d="M16 42 C22 26, 30 34, 34 22 C37 14, 44 16, 48 24" fill="none" stroke="#fff" stroke-width="4.5" stroke-linecap="round"/><circle cx="16" cy="42" r="3.5" fill="#10b981" stroke="#fff" stroke-width="2"/><circle cx="48" cy="24" r="3.5" fill="#fff"/><path d="M16 50 H48" stroke="rgba(255,255,255,0.75)" stroke-width="3" stroke-linecap="round"/></svg>
       </span>
       <div class="brand-txt">
         <div class="title" data-i18n="app_title">透明运动数据贴图</div>
-        <div class="sub" data-i18n="app_sub">纯本地浏览器处理 · 支持 FIT / GPX 裁切与照片合成</div>
+        <div class="sub" data-i18n="app_sub">免凭据零门槛 · 纯浏览器本地处理 FIT / GPX 裁切与照片合成</div>
       </div>
     </div>
     <div class="head-actions">
@@ -65,7 +65,7 @@
         <button type="button" class="btn btn-sm" onclick="StickerUI.clearAll()" data-i18n="fit_clearAll">清空</button>
       </div>
     </div>
-    <p class="hint" data-i18n="stk_hint">导入本地 FIT 或 GPX 文件，精细裁切任意赛段并重算距离、爬升、均速/配速与平均功率，一键生成透明背景 PNG 贴图（本地离线处理，不上传服务器）。</p>
+    <p class="hint" data-i18n="stk_hint">无需 Strava API 凭据或登录，直接导入本地 FIT 或 GPX 文件，精细裁切任意赛段并重算距离、爬升、均速/配速与平均功率，一键生成透明背景 PNG 或直接合成照片（纯浏览器本地处理，不上传服务器）。</p>
 
     <input type="file" id="stkInput" accept=".fit,.gpx" multiple hidden>
     <input type="file" id="stkBgInput" accept="image/*" hidden>
