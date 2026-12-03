@@ -24,9 +24,9 @@ let currentThemeMode = (() => {
 const I18N = {
   zh: {
     app_title: '透明运动数据贴图',
-    app_sub: '免凭据零门槛 · 纯浏览器本地处理 FIT / GPX 裁切与照片合成',
+    app_sub: '免凭据全运动 · 骑行/跑步/徒步/游泳 FIT/GPX 本地裁切与照片合成',
     stk_title: '透明 PNG 贴图',
-    stk_hint: '无需 Strava API 凭据或登录，直接导入本地 FIT 或 GPX 文件，精细裁切任意赛段并重算距离、爬升、均速/配速与平均功率，一键生成透明背景 PNG 或直接合成照片（纯浏览器本地处理，不上传服务器）。',
+    stk_hint: '支持骑行、跑步、越野、徒步、游泳等全运动 FIT / GPX 文件——无需 Strava API 凭据或登录，直接精细裁切赛段并重算距离、爬升、均速/配速、功率与步频/踏频，一键导出透明背景 PNG 或直接合成照片（纯浏览器本地处理，不上传服务器）。',
     stk_emptyTitle: '选择或拖入 FIT / GPX 文件，生成透明数据贴图',
     stk_emptyBody: '支持精细裁切独立爬坡或间歇赛段，实时计算距离、爬升、均速/配速、功率与心率，导出真透明 PNG 或叠加照片一键保存。',
     stk_addCard: '选择 FIT / GPX 文件',
@@ -138,7 +138,7 @@ const I18N = {
     stk_iosSaveTip: 'iPhone / iPad Safari 可长按上方图片选择「存储图像」保存到相册，或点击下方「系统分享 / 保存」。',
     stk_iosDownloadFile: '下载文件',
     stk_iosShareSave: '系统分享 / 保存',
-    stk_sampleLoaded: '已加载示例骑行路线（可裁切或替换为你自己的 FIT/GPX）',
+    stk_sampleLoaded: '已加载示例运动路线（可裁切或替换为你自己的骑行/跑步/徒步 FIT/GPX）',
     fit_clearAll: '清空',
     fit_localNote: '纯浏览器离线处理 · 轨迹与照片永不上传服务器',
     fit_parseFail: '解析失败',
@@ -192,15 +192,15 @@ const I18N = {
     modal_cancel: '取消',
   },
   en: {
-    app_title: 'RideSticker Studio',
-    app_sub: 'No API Keys Required · 100% Local FIT / GPX Crop & Photo Overlay',
+    app_title: 'SportSticker Studio',
+    app_sub: 'All Sports · No API Keys · 100% Local FIT / GPX Crop & Photo Overlay',
     stk_title: 'Transparent PNG Sticker',
-    stk_hint: 'No Strava credentials or login needed — drop local FIT or GPX files, crop any segment with recalculated distance, climb, speed/pace & power, and export a transparent PNG or composed photo locally.',
+    stk_hint: 'Supports cycling, running, trail, hiking, swimming & more — drop local FIT or GPX files with zero credentials or login, crop any segment with recalculated metrics, and export a transparent PNG or composed photo locally.',
     stk_emptyTitle: 'Choose or drop a FIT / GPX file to craft a transparent sticker',
     stk_emptyBody: 'Isolate any climb or segment, customize 17 layouts & 14 fonts, and export a true transparent RGBA PNG or composed photo on any device.',
     stk_addCard: 'Choose FIT / GPX',
     stk_addSub: 'Drop .fit / .gpx or switch files',
-    stk_trySample: 'Try Sample Ride',
+    stk_trySample: 'Try Sample Track',
     stk_onlyFitGpx: 'Only .fit or .gpx files are supported',
     stk_croppedTag: 'Cropped',
     stk_cropCard: 'Segment Crop',
@@ -307,7 +307,7 @@ const I18N = {
     stk_iosSaveTip: 'On iPhone / iPad Safari, long-press the image above and tap "Save Image", or tap "Share / Save" below.',
     stk_iosDownloadFile: 'Download File',
     stk_iosShareSave: 'Share / Save',
-    stk_sampleLoaded: 'Loaded sample ride (crop it or drop your own FIT/GPX)',
+    stk_sampleLoaded: 'Loaded sample track (crop it or drop your own FIT/GPX)',
     fit_clearAll: 'Clear',
     fit_localNote: 'Runs 100% locally in your browser · Files never leave your device',
     fit_parseFail: 'Parse failed',
@@ -548,7 +548,7 @@ window.loadDemoStickerTrack = async function loadDemoStickerTrack() {
   const cp1 = pts[24].match(/lat="([^"]+)" lon="([^"]+)"/);
   const cp2 = pts[50].match(/lat="([^"]+)" lon="([^"]+)"/);
   const xml = `<?xml version="1.0" encoding="UTF-8"?>
-<gpx version="1.1" creator="RideSticker Studio" xmlns="http://www.topografix.com/GPX/1/1" xmlns:gpxtpx="http://www.garmin.com/xmlschemas/TrackPointExtension/v1">
+<gpx version="1.1" creator="SportSticker Studio" xmlns="http://www.topografix.com/GPX/1/1" xmlns:gpxtpx="http://www.garmin.com/xmlschemas/TrackPointExtension/v1">
   <trk><name>龙井-梅灵南路绕圈爬坡</name><type>cycling</type><trkseg>${pts.join('')}</trkseg></trk>
   <wpt lat="${cp1[1]}" lon="${cp1[2]}"><name>CP1 龙井村</name><ele>195</ele></wpt>
   <wpt lat="${cp2[1]}" lon="${cp2[2]}"><name>CP2 梅灵垭口</name><ele>355</ele></wpt>

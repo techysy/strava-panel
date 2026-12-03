@@ -7,7 +7,7 @@ Strava cycling data panel — credential management, auto token refresh, riding 
 [![Platform](https://img.shields.io/badge/Platform-fnOS%20%7C%20Docker%20%7C%20Windows%20%7C%20macOS%20%7C%20Linux-orange.svg)](#-quick-install)
 [![Strava API](https://img.shields.io/badge/API-Strava-orange.svg)](https://developers.strava.com/)
 
-> - 🌐 **Online Transparent Sticker Studio (Standalone Repo · No API Keys / No Server Needed)**: 👉 **[https://shiyangyu.com/ride-sticker/](https://shiyangyu.com/ride-sticker/)** ([techysy/ride-sticker](https://github.com/techysy/ride-sticker) · 100% browser-local FIT/GPX processing)
+> - 🌐 **Online Transparent Sticker Studio (Standalone Repo · All Sports · No API Keys Needed)**: 👉 **[https://shiyangyu.com/sport-sticker/](https://shiyangyu.com/sport-sticker/)** ([techysy/sport-sticker](https://github.com/techysy/sport-sticker) · cycling, running, hiking, swimming & more; 100% browser-local FIT/GPX)
 > - 🏠 **Full Self-Hosted Panel**: One zero-dependency Node.js backend (ESM, Node ≥22.13, node:sqlite), deployed everywhere — fnOS / Docker / desktop tray / npm CLI.
 
 <p align="center">
@@ -26,9 +26,9 @@ Strava cycling data panel — credential management, auto token refresh, riding 
 
 ## 🎨 Transparent Stats Sticker Studio (Zero Credentials Needed)
 
-> **Zero-setup workflow**: If you only want to turn local `.fit` or `.gpx` workouts into transparent PNG overlays or photo composites, **no Strava API credentials, OAuth login, or backend server are required**. Just open **[https://shiyangyu.com/ride-sticker/](https://shiyangyu.com/ride-sticker/)** (standalone repo: [techysy/ride-sticker](https://github.com/techysy/ride-sticker), or click **Try Sample Ride**) — everything runs 100% locally in your browser and files never leave your device.
+> **Zero-setup workflow**: If you only want to turn local `.fit` or `.gpx` workouts (cycling, running, trail, hiking, swimming, etc.) into transparent PNG overlays or photo composites, **no Strava API credentials, OAuth login, or backend server are required**. Just open **[https://shiyangyu.com/sport-sticker/](https://shiyangyu.com/sport-sticker/)** (standalone repo: [techysy/sport-sticker](https://github.com/techysy/sport-sticker), or click **Try Sample Track**) — everything runs 100% locally in your browser and files never leave your device.
 
-- 🌐 **Ready Online (GitHub Pages)**: [https://shiyangyu.com/ride-sticker/](https://shiyangyu.com/ride-sticker/) — responsive layout for Desktop, iPad (portrait/landscape), and Mobile Safari (sticky preview, segmented drawers, pinch-to-zoom, iOS Share Sheet & Save Image support)
+- 🌐 **Ready Online (GitHub Pages)**: [https://shiyangyu.com/sport-sticker/](https://shiyangyu.com/sport-sticker/) — responsive layout for Desktop, iPad (portrait/landscape), and Mobile Safari (sticky preview, segmented drawers, pinch-to-zoom, iOS Share Sheet & Save Image support)
 - ✨ **17 Layouts × 14 Font Stacks × Custom Route Colors**: Frosted Card, Magazine Poster, Climb Profile, HUD Telemetry, Classic Stack, and more; elevation-gradient or custom hex route colors with magnetic center-snapping
 - ✂️ **Interactive Segment Crop & Elevation Calibration**: Drag `S`/`E` handles on the map or sliders to isolate any climb/interval with recalculated metrics and manual elevation tunnel/offset calibration
 - 🖼️ **True Alpha PNG & Photo Composite Export**: Export `1x / 2x / 3x` transparent PNGs or composite directly onto photos (`9:16 / 3:4 / 4:5 / 1:1 / 16:9 / Original`)
