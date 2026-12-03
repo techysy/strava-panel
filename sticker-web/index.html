@@ -1,0 +1,455 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#f6f7f9" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0a0a0d" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<title>Strava Sticker Studio · 透明运动数据贴图</title>
+<link rel="icon" type="image/svg+xml" href="./static/favicon.svg">
+<link rel="stylesheet" href="./static/leaflet.css">
+<link rel="stylesheet" href="./sticker-web.css">
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
+<defs>
+<symbol id="i-spark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.7a2 2 0 0 0 1.3 1.3L21 12l-5.8 1.9a2 2 0 0 0-1.3 1.3L12 21l-1.9-5.8a2 2 0 0 0-1.3-1.3L3 12l5.8-2a2 2 0 0 0 1.3-1.3z"/></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></symbol>
+<symbol id="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></symbol>
+<symbol id="i-chart" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></symbol>
+<symbol id="i-monitor" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="14" x="2" y="3" rx="2"/><line x1="8" x2="16" y1="21" y2="21"/><line x1="12" x2="12" y1="17" y2="21"/></symbol>
+<symbol id="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></symbol>
+<symbol id="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></symbol>
+<symbol id="i-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></symbol>
+<symbol id="i-upload" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></symbol>
+<symbol id="i-key" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></symbol>
+<symbol id="i-mountain" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3l4 8 5-5 5 15H2L8 3z"/></symbol>
+<symbol id="i-route" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="19" r="3"/><circle cx="18" cy="5" r="3"/><path d="M9 19h6a3 3 0 0 0 3-3V8"/></symbol>
+<symbol id="i-image" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></symbol>
+<symbol id="i-share" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></symbol>
+<symbol id="i-trash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></symbol>
+</defs>
+</svg>
+
+<div class="wrap">
+  <header class="head">
+    <div class="brand">
+      <span class="logo" aria-hidden="true">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#FC5200"/><path transform="translate(14 14) scale(1.5)" fill="#fff" d="M15.387 17.944l-2.089-4.116h-3.065L15.387 24l5.15-10.172h-3.066m-7.008-5.599l2.836 5.598h4.172L10.463 0l-7 13.828h4.169"/></svg>
+      </span>
+      <div class="brand-txt">
+        <div class="title" data-i18n="app_title">透明运动数据贴图</div>
+        <div class="sub" data-i18n="app_sub">纯本地浏览器处理 · 支持 FIT / GPX 裁切与照片合成</div>
+      </div>
+    </div>
+    <div class="head-actions">
+      <div class="mode-seg" role="group" aria-label="Language">
+        <button type="button" class="seg-btn on" data-lang="zh" onclick="setLang('zh')">中文</button>
+        <button type="button" class="seg-btn" data-lang="en" onclick="setLang('en')">EN</button>
+      </div>
+      <div class="mode-seg" role="group" aria-label="Theme">
+        <button type="button" class="seg-btn" data-theme-mode="auto" onclick="setThemeMode('auto')" title="Auto"><svg class="ic" aria-hidden="true"><use href="#i-monitor"/></svg></button>
+        <button type="button" class="seg-btn" data-theme-mode="light" onclick="setThemeMode('light')" title="Light"><svg class="ic" aria-hidden="true"><use href="#i-sun"/></svg></button>
+        <button type="button" class="seg-btn" data-theme-mode="dark" onclick="setThemeMode('dark')" title="Dark"><svg class="ic" aria-hidden="true"><use href="#i-moon"/></svg></button>
+      </div>
+    </div>
+  </header>
+
+  <main id="tab-sticker" class="panel">
+    <div class="panel-top">
+      <h2 class="panel-h2"><svg class="ic" aria-hidden="true"><use href="#i-image"/></svg><span data-i18n="stk_title">透明 PNG 贴图</span></h2>
+      <div class="panel-top-btns">
+        <button type="button" class="btn btn-sm" id="stkSampleTopBtn" onclick="window.loadDemoStickerTrack()" data-i18n="stk_trySample">试一试示例路线</button>
+        <button type="button" class="btn btn-sm" onclick="StickerUI.clearAll()" data-i18n="fit_clearAll">清空</button>
+      </div>
+    </div>
+    <p class="hint" data-i18n="stk_hint">导入本地 FIT 或 GPX 文件，精细裁切任意赛段并重算距离、爬升、均速/配速与平均功率，一键生成透明背景 PNG 贴图（本地离线处理，不上传服务器）。</p>
+
+    <input type="file" id="stkInput" accept=".fit,.gpx" multiple hidden>
+    <input type="file" id="stkBgInput" accept="image/*" hidden>
+    <div class="fit-list" id="stkFileList"></div>
+
+    <div class="stk-work" id="stkWorkspace" data-itab="style" data-style-sec="appearance" style="display:none">
+      <div class="stk-col stk-col-preview">
+        <div class="stk-card" id="stkPreviewCard">
+          <div class="stk-card-head">
+            <span class="fo-t"><svg class="ic" aria-hidden="true"><use href="#i-spark"/></svg><span data-i18n="stk_preview">贴图预览</span></span>
+            <span class="tt" id="stkCanvasSize">-</span>
+            <div class="stk-pills stk-bg-pills">
+              <button type="button" class="stk-pill on" data-stk-bg="checker" onclick="StickerUI.setBgPreview('checker')" data-i18n="stk_bgChecker">透明格</button>
+              <button type="button" class="stk-pill" data-stk-bg="dark" onclick="StickerUI.setBgPreview('dark')" data-i18n="stk_bgDark">深色</button>
+              <button type="button" class="stk-pill" data-stk-bg="light" onclick="StickerUI.setBgPreview('light')" data-i18n="stk_bgLight">浅色</button>
+              <button type="button" class="stk-pill" data-stk-bg="photo" onclick="StickerUI.setBgPreview('photo')" data-i18n="stk_bgPhoto">选照片试贴</button>
+              <button type="button" class="stk-pill" id="stkChangePhotoBtn" style="display:none" onclick="StickerUI.pickPreviewBg()" data-i18n="stk_changePhoto">换照片</button>
+              <button type="button" class="stk-pill" id="stkWideBtn" onclick="StickerUI.toggleWidePreview()" data-i18n="stk_wideOn">加宽画布</button>
+              <button type="button" class="stk-pill stk-collapse-btn" id="stkPreviewFoldBtn" onclick="toggleMobilePreviewFold()" data-i18n="stk_foldPreview">收起预览</button>
+            </div>
+          </div>
+
+          <div class="stk-stage" id="stkStage" data-bg="checker">
+            <div class="stk-photo-frame" id="stkPhotoFrame">
+              <img id="stkPhotoImg" alt="">
+              <canvas id="stkCanvas"></canvas>
+              <div class="stk-snap-guide stk-snap-v" id="stkSnapGuideV" aria-hidden="true"></div>
+              <div class="stk-snap-guide stk-snap-h" id="stkSnapGuideH" aria-hidden="true"></div>
+              <div class="stk-snap-badge" id="stkSnapBadge" aria-hidden="true"></div>
+            </div>
+          </div>
+
+          <div class="tt stk-stage-note" id="stkStageNote" data-i18n="stk_bgExportNote">注：背景仅作预览效果参照，导出和复制的 PNG 始终为真正透明底。</div>
+
+          <div class="stk-actions" id="stkActionBar">
+            <div class="stk-pills stk-scale-pills">
+              <button type="button" class="stk-pill" data-stk-scale="1" onclick="StickerUI.setScale(1)">1x</button>
+              <button type="button" class="stk-pill on" data-stk-scale="2" onclick="StickerUI.setScale(2)">2x</button>
+              <button type="button" class="stk-pill" data-stk-scale="3" onclick="StickerUI.setScale(3)">3x</button>
+            </div>
+            <div class="stk-action-btns">
+              <button type="button" class="btn primary" id="stkExportPhotoBtn" style="display:none" onclick="StickerUI.exportComposedPhoto()">
+                <svg class="ic" aria-hidden="true"><use href="#i-download"/></svg><span data-i18n="stk_exportPhoto">导出合成照片</span>
+              </button>
+              <button type="button" class="btn" id="stkCopyPhotoBtn" style="display:none" onclick="StickerUI.copyComposedPhoto()" data-i18n="stk_copyPhoto">复制合成图</button>
+              <button type="button" class="btn primary" id="stkExportPngBtn" onclick="StickerUI.exportPng()">
+                <svg class="ic" aria-hidden="true"><use href="#i-download"/></svg><span data-i18n="stk_export">导出透明 PNG</span>
+              </button>
+              <button type="button" class="btn" id="stkCopyPngBtn" onclick="StickerUI.copyPng()" data-i18n="stk_copy">复制 PNG</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="stk-col stk-col-inspector">
+        <div class="stk-card" id="stkInspectorCard">
+          <div class="stk-itabs">
+            <button type="button" class="stk-itab on" data-stk-itab="style" onclick="StickerUI.setInspectorTab('style')"><span data-i18n="stk_tabStyle">样式与微调</span></button>
+            <button type="button" class="stk-itab" data-stk-itab="crop" onclick="StickerUI.setInspectorTab('crop')"><span data-i18n="stk_tabCrop">地图裁切与指标</span><span id="stkTabCropBadge"></span></button>
+          </div>
+
+          <div id="stkPaneStyle">
+            <div class="stk-mini-bar">
+              <span id="stkStyleSummary">-</span>
+              <button type="button" class="stk-pill" onclick="StickerUI.setInspectorTab('crop')" data-i18n="stk_goCrop">地图裁切/改指标 →</button>
+            </div>
+
+            <div class="stk-subtabs" id="stkMobileSubTabs" role="tablist">
+              <button type="button" class="stk-subtab on" data-stk-sec="appearance" onclick="setMobileStyleSec('appearance')" data-i18n="stk_secAppearance">版式与配色</button>
+              <button type="button" class="stk-subtab" data-stk-sec="layout" onclick="setMobileStyleSec('layout')" data-i18n="stk_secLayout">画幅与显示</button>
+              <button type="button" class="stk-subtab" data-stk-sec="tune" onclick="setMobileStyleSec('tune')" data-i18n="stk_secTune">位置微调</button>
+            </div>
+
+            <div class="stk-sec active-sec" data-stk-section="appearance">
+              <div class="stk-pick-grid">
+                <button type="button" class="stk-pick-btn" id="stkPresetToggle" onclick="StickerUI.togglePicker('preset')">
+                  <span class="stk-pick-meta">
+                    <span class="stk-pick-k" data-i18n="stk_preset">版式</span>
+                    <span class="stk-pick-v" id="stkPresetCur">-</span>
+                  </span>
+                  <svg class="stk-pick-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+                </button>
+                <button type="button" class="stk-pick-btn" id="stkFontToggle" onclick="StickerUI.togglePicker('font')">
+                  <span class="stk-pick-meta">
+                    <span class="stk-pick-k" data-i18n="stk_fontLbl">字体</span>
+                    <span class="stk-pick-v" id="stkFontCur">-</span>
+                  </span>
+                  <svg class="stk-pick-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+                </button>
+              </div>
+              <div class="stk-drawer" id="stkPresetDrawer" style="display:none">
+                <div class="stk-preset-grid" id="stkPresetList"></div>
+              </div>
+              <div class="stk-drawer" id="stkFontDrawer" style="display:none">
+                <div class="stk-font-grid" id="stkFontList"></div>
+              </div>
+              <div class="stk-ctrl-row">
+                <span class="stk-lbl" data-i18n="stk_routeColor">轨迹色</span>
+                <div class="stk-swatches" id="stkColorWrap">
+                  <div class="stk-swatches" id="stkColorList"></div>
+                  <div class="stk-color-custom" id="stkCustomColorBox">
+                    <label class="stk-color-pick" id="stkCustomColorPickWrap" data-i18n-title="stk_customColorPick" title="打开取色器选择自定义颜色">
+                      <input type="color" id="stkCustomColorPicker" value="#38bdf8" oninput="StickerUI.setCustomColor(this.value, true)" onchange="StickerUI.setCustomColor(this.value, false)">
+                      <span class="stk-swatch-custom" id="stkCustomColorSwatch" style="background:#38bdf8"></span>
+                    </label>
+                    <button type="button" class="stk-pill stk-custom-btn" id="stkCustomColorBtn" onclick="StickerUI.activateCustomColor()" data-i18n-title="stk_customColorUse" title="点击激活当前自定义颜色"><span class="stk-custom-dot" id="stkCustomColorDot" style="background:#38bdf8"></span><span data-i18n="stk_customColor">自定义</span></button>
+                    <input type="text" class="stk-hex-input" id="stkCustomColorHex" value="#38bdf8" maxlength="7" spellcheck="false" autocomplete="off" placeholder="#rrggbb" data-i18n-title="stk_customColorHexTip" title="输入十六进制色值（如 #38bdf8）" oninput="StickerUI.onCustomHexInput(this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();if(StickerUI.commitCustomHex(this.value,false))this.blur();}" onblur="StickerUI.commitCustomHex(this.value, true)">
+                  </div>
+                </div>
+              </div>
+              <div class="stk-ctrl-row">
+                <span class="stk-lbl" data-i18n="stk_textStyle">文字风</span>
+                <div class="stk-pills">
+                  <button type="button" class="stk-pill on" data-stk-theme="light" onclick="StickerUI.setTheme('light')" data-i18n="stk_themeLight">纯白投影</button>
+                  <button type="button" class="stk-pill" data-stk-theme="dark" onclick="StickerUI.setTheme('dark')" data-i18n="stk_themeDark">深黑浅晕</button>
+                  <button type="button" class="stk-pill" data-stk-theme="glass" onclick="StickerUI.setTheme('glass')" data-i18n="stk_themeGlass">微磨砂卡</button>
+                </div>
+                <span class="stk-lbl stk-lbl-inline" data-i18n="stk_lw">线宽</span>
+                <div class="stk-pills">
+                  <button type="button" class="stk-pill" data-stk-lw="4" onclick="StickerUI.setLineWidth(4)" data-i18n="stk_thin">细</button>
+                  <button type="button" class="stk-pill on" data-stk-lw="7" onclick="StickerUI.setLineWidth(7)" data-i18n="stk_med">中</button>
+                  <button type="button" class="stk-pill" data-stk-lw="11" onclick="StickerUI.setLineWidth(11)" data-i18n="stk_bold">粗</button>
+                </div>
+              </div>
+              <div class="stk-ctrl-row">
+                <span class="stk-lbl" data-i18n="stk_brandLbl">品牌标</span>
+                <div class="stk-pills" id="stkBrandList"></div>
+              </div>
+            </div>
+
+            <div class="stk-sec" data-stk-section="layout">
+              <div class="stk-ctrl-row">
+                <span class="stk-lbl" data-i18n="stk_aspect">贴图画幅</span>
+                <div class="stk-pills">
+                  <button type="button" class="stk-pill on" data-stk-aspect="auto" onclick="StickerUI.setAspect('auto')" data-i18n="stk_aspAuto">自适应</button>
+                  <button type="button" class="stk-pill" data-stk-aspect="portrait" onclick="StickerUI.setAspect('portrait')">9:16</button>
+                  <button type="button" class="stk-pill" data-stk-aspect="r34" onclick="StickerUI.setAspect('r34')">3:4</button>
+                  <button type="button" class="stk-pill" data-stk-aspect="r45" onclick="StickerUI.setAspect('r45')">4:5</button>
+                  <button type="button" class="stk-pill" data-stk-aspect="square" onclick="StickerUI.setAspect('square')">1:1</button>
+                  <button type="button" class="stk-pill" data-stk-aspect="landscape" onclick="StickerUI.setAspect('landscape')">16:9</button>
+                </div>
+              </div>
+              <div class="stk-ctrl-row" id="stkPhotoAspectRow" style="display:none">
+                <span class="stk-lbl" data-i18n="stk_photoAspect">照片画幅</span>
+                <div class="stk-pills">
+                  <button type="button" class="stk-pill on" data-stk-paspect="orig" onclick="StickerUI.setPhotoAspect('orig')" data-i18n="stk_photoOrig">原图比例</button>
+                  <button type="button" class="stk-pill" data-stk-paspect="portrait" onclick="StickerUI.setPhotoAspect('portrait')">9:16</button>
+                  <button type="button" class="stk-pill" data-stk-paspect="r34" onclick="StickerUI.setPhotoAspect('r34')">3:4</button>
+                  <button type="button" class="stk-pill" data-stk-paspect="r45" onclick="StickerUI.setPhotoAspect('r45')">4:5</button>
+                  <button type="button" class="stk-pill" data-stk-paspect="square" onclick="StickerUI.setPhotoAspect('square')">1:1</button>
+                  <button type="button" class="stk-pill" data-stk-paspect="landscape" onclick="StickerUI.setPhotoAspect('landscape')">16:9</button>
+                </div>
+              </div>
+              <div class="stk-ctrl-row">
+                <span class="stk-lbl" data-i18n="stk_unit">单位</span>
+                <div class="stk-pills">
+                  <button type="button" class="stk-pill on" data-stk-unit="metric" onclick="StickerUI.setUnit('metric')" data-i18n="stk_metric">公制 km/m</button>
+                  <button type="button" class="stk-pill" data-stk-unit="imperial" onclick="StickerUI.setUnit('imperial')" data-i18n="stk_imperial">英制 mi/ft</button>
+                </div>
+                <div class="stk-pills" style="margin-left:auto">
+                  <button type="button" class="stk-pill on" data-stk-spmode="auto" onclick="StickerUI.setSpeedMode('auto')" data-i18n="stk_spAuto">自动</button>
+                  <button type="button" class="stk-pill" data-stk-spmode="speed" onclick="StickerUI.setSpeedMode('speed')" data-i18n="stk_spSpeed">速度</button>
+                  <button type="button" class="stk-pill" data-stk-spmode="pace" onclick="StickerUI.setSpeedMode('pace')" data-i18n="stk_spPace">配速</button>
+                </div>
+              </div>
+              <div class="stk-ctrl-row">
+                <span class="stk-lbl" data-i18n="stk_nameLbl">标题</span>
+                <input type="text" id="stkTitleInput" class="fo-name" style="flex:1;min-width:140px;max-width:none" oninput="StickerUI.setTitle(this.value)" data-i18n-ph="stk_titlePh" placeholder="赛段/活动标题（可留空）">
+              </div>
+              <div class="stk-ctrl-row">
+                <span class="stk-lbl" data-i18n="stk_elemsLbl">显示项</span>
+                <label class="fo-lb"><input type="checkbox" id="stkShowRoute" checked onchange="StickerUI.toggleFlag('showRoute', this.checked)"><span data-i18n="stk_showRoute">轨迹</span></label>
+                <label class="fo-lb"><input type="checkbox" id="stkShowStart" checked onchange="StickerUI.toggleFlag('showStart', this.checked)"><span data-i18n="stk_showStart">起点</span></label>
+                <label class="fo-lb"><input type="checkbox" id="stkShowEnd" checked onchange="StickerUI.toggleFlag('showEnd', this.checked)"><span data-i18n="stk_showEnd">终点</span></label>
+                <label class="fo-lb"><input type="checkbox" id="stkShowDate" onchange="StickerUI.toggleFlag('showDate', this.checked)"><span data-i18n="stk_showDate">时间</span></label>
+                <label class="fo-lb"><input type="checkbox" id="stkShowCps" checked onchange="StickerUI.toggleFlag('showCps', this.checked)"><span data-i18n="stk_showCps">CP 点</span></label>
+              </div>
+            </div>
+
+            <div class="stk-sec" data-stk-section="tune">
+              <div class="stk-ctrl-row">
+                <span class="stk-lbl" data-i18n="stk_tuneLbl">微调</span>
+                <div class="stk-pills">
+                  <button type="button" class="stk-pill" id="stkTargetStickerBtn" data-stk-target="sticker" onclick="StickerUI.setEditTarget('sticker')" style="display:none" data-i18n="stk_tuneSticker">整张贴图</button>
+                  <button type="button" class="stk-pill on" data-stk-target="route" onclick="StickerUI.setEditTarget('route')" data-i18n="stk_tuneRoute">轨迹图形</button>
+                  <button type="button" class="stk-pill" data-stk-target="text" onclick="StickerUI.setEditTarget('text')" data-i18n="stk_tuneText">数据文字</button>
+                </div>
+                <button type="button" class="stk-pill" style="margin-left:auto" onclick="StickerUI.resetTransform('all')" data-i18n="stk_tuneReset">归位</button>
+              </div>
+              <div class="stk-tune-sliders">
+                <label class="stk-tune-item">
+                  <span data-i18n="stk_tuneScale">大小</span>
+                  <input type="range" id="stkTuneScale" min="0.4" max="2.0" step="0.02" value="1" oninput="StickerUI.setTransform('scale', this.value)">
+                  <b id="stkTuneScaleVal">100%</b>
+                </label>
+                <label class="stk-tune-item">
+                  <span data-i18n="stk_tuneX">左右</span>
+                  <input type="range" id="stkTuneX" min="-450" max="450" step="1" value="0" oninput="StickerUI.setTransform('x', this.value)">
+                  <b id="stkTuneXVal">0px</b>
+                </label>
+                <label class="stk-tune-item">
+                  <span data-i18n="stk_tuneY">上下</span>
+                  <input type="range" id="stkTuneY" min="-450" max="450" step="1" value="0" oninput="StickerUI.setTransform('y', this.value)">
+                  <b id="stkTuneYVal">0px</b>
+                </label>
+              </div>
+              <div class="stk-tune-tip" data-i18n="stk_tuneTip">预览区可直接单指拖拽（近中心自动磁吸）· 双指捏合或滚轮缩放</div>
+            </div>
+          </div>
+
+          <div id="stkPaneCrop" style="display:none">
+            <div class="stk-mini-bar">
+              <span data-i18n="stk_cropTip">可拖动地图 S/E 端点或下方滑块，精确截取任意爬坡或独立赛段</span>
+              <button type="button" class="stk-pill" onclick="StickerUI.setInspectorTab('style')" data-i18n="stk_goStyle">← 返回样式</button>
+            </div>
+            <div class="tm-wrap" id="stkMapWrap" style="margin-top:0;margin-bottom:10px">
+              <div class="tm-map" id="stkMap"></div>
+            </div>
+            <div id="stkCropCard" style="margin-bottom:10px">
+              <div class="stk-card-head">
+                <span class="fo-t"><svg class="ic" aria-hidden="true"><use href="#i-route"/></svg><span data-i18n="stk_cropCard">赛段精细裁切</span></span>
+                <div class="stk-head-actions">
+                  <button type="button" class="btn btn-sm" id="stkEleCalibBtn" onclick="StickerUI.openManualEle()" data-i18n="stk_eleCalibBtn">海拔校准</button>
+                  <button type="button" class="btn btn-sm" id="stkEleRestoreBtn" onclick="StickerUI.restoreElevation()" style="display:none" data-i18n="stk_eleRestore">恢复原高程</button>
+                  <button type="button" class="btn btn-sm" onclick="StickerUI.resetCrop()" data-i18n="fit_cropReset">重置</button>
+                </div>
+              </div>
+              <div class="stk-summary" id="stkCropSummary">-</div>
+              <div class="stk-mini-prof" id="stkMiniProfile" style="display:none"></div>
+              <div class="stk-slider-wrap">
+                <div class="stk-track"><div class="stk-fill" id="stkRangeFill"></div></div>
+                <input type="range" id="stkStartRange" class="stk-range stk-range-start" min="0" max="1" value="0" oninput="StickerUI.onSliderInput('start', this.value)" aria-label="start point">
+                <input type="range" id="stkEndRange" class="stk-range stk-range-end" min="0" max="1" value="1" oninput="StickerUI.onSliderInput('end', this.value)" aria-label="end point">
+              </div>
+            </div>
+            <div id="stkMetricsCard" style="margin-bottom:10px;padding-top:10px;border-top:1px solid var(--border-subtle)">
+              <div class="stk-card-head" style="margin-bottom:4px">
+                <span class="fo-t"><svg class="ic" aria-hidden="true"><use href="#i-chart"/></svg><span data-i18n="stk_metrics">展示指标（实时重算）</span></span>
+                <span class="stk-cal-tag" id="stkEleCalibTag" style="display:none"></span>
+              </div>
+              <div class="stk-mchips" id="stkMetricChecks"></div>
+              <div class="stk-ele-bar" id="stkEleOverrideBar">
+                <span class="stk-ele-lbl" data-i18n="stk_eleQuickLbl">爬升校准</span>
+                <label class="stk-ele-field">
+                  <span data-i18n="stk_eleGainIn">累计爬升 (m)</span>
+                  <input type="number" id="stkGainInput" min="0" step="1" oninput="StickerUI.setEleOverride('gain', this.value)" placeholder="-">
+                </label>
+                <label class="stk-ele-field">
+                  <span data-i18n="stk_maxEleIn">最高海拔 (m)</span>
+                  <input type="number" id="stkMaxEleInput" step="1" oninput="StickerUI.setEleOverride('maxEle', this.value)" placeholder="-">
+                </label>
+                <button type="button" class="btn btn-sm" id="stkEleClearOverrideBtn" onclick="StickerUI.clearEleOverrides()" style="display:none" data-i18n="stk_eleOverrideReset">还原</button>
+              </div>
+            </div>
+            <div id="stkCpCard" style="padding-top:10px;border-top:1px solid var(--border-subtle)">
+              <div class="stk-card-head" style="margin-bottom:4px">
+                <span class="fo-t"><svg class="ic" aria-hidden="true"><use href="#i-mountain"/></svg><span data-i18n="stk_cpCard">路书 CP 打卡点</span> <span class="tt" id="stkCpCount"></span></span>
+              </div>
+              <div class="stk-mchips" id="stkCpList"></div>
+              <div class="stk-cp-add">
+                <input type="text" id="stkCpName" class="fo-name" style="min-width:110px;max-width:170px" data-i18n-ph="stk_cpPh" placeholder="补给点/垭口名">
+                <button type="button" class="btn btn-sm" onclick="StickerUI.addCpAt('start')" data-i18n="stk_cpAddS">+ 标起点 S</button>
+                <button type="button" class="btn btn-sm" onclick="StickerUI.addCpAt('end')" data-i18n="stk_cpAddE">+ 标终点 E</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<!-- 手动海拔校准弹窗 -->
+<div class="modal-mask" id="manualEleMask">
+  <div class="modal ele-modal" role="dialog" aria-modal="true">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
+      <h3 style="margin:0"><svg class="ic" aria-hidden="true"><use href="#i-mountain"/></svg><span id="manualEleTitle" data-i18n="fit_eleManualTitle">手动海拔校准</span></h3>
+      <button type="button" class="btn sm" id="manualEleClose" style="padding:6px 8px;border-radius:8px;border:1px solid var(--border-subtle);background:transparent;cursor:pointer"><svg class="ic" aria-hidden="true" style="width:14px;height:14px"><use href="#i-x"/></svg></button>
+    </div>
+    <div class="ele-modal-sub" id="manualEleSub"></div>
+
+    <div class="ele-chart-box">
+      <div id="manualEleChart"></div>
+      <div class="ele-chart-foot">
+        <span id="manualElePreviewStat">-</span>
+        <span class="ele-legends">
+          <span class="ele-legend"><i style="background:var(--viz)"></i><span data-i18n="fit_eleOrigLegend">原海拔</span></span>
+          <span class="ele-legend"><i class="dash"></i><span data-i18n="fit_elePrevLegend">校准预览</span></span>
+        </span>
+      </div>
+      <div class="ele-hint" style="margin:4px 0 0" data-i18n="fit_eleDragHint">提示：可在剖面图上直接拖拽框选区段，绿色虚线为校准预览</div>
+    </div>
+
+    <div class="ele-row">
+      <span class="ele-lbl" data-i18n="fit_eleScope">校准范围</span>
+      <div class="ele-pills">
+        <button type="button" class="ele-pill on" id="manualEleScopeRange" data-i18n="fit_eleScopeRange">指定区段</button>
+        <button type="button" class="ele-pill" id="manualEleScopeAll" data-i18n="fit_eleScopeAll">整条轨迹</button>
+      </div>
+      <div class="ele-quick">
+        <button type="button" class="btn btn-sm" id="manualEleBtnCrop" style="display:none" data-i18n="fit_eleFromCrop">带入裁剪区段</button>
+        <button type="button" class="btn btn-sm" id="manualEleBtnProf" style="display:none" data-i18n="fit_eleFromProf">带入剖面选区</button>
+      </div>
+    </div>
+
+    <div class="ele-grid" id="manualEleKmGrid">
+      <div class="ele-field">
+        <label for="manualEleStartKm"><span data-i18n="fit_eleStartKm">起点里程 (km)</span></label>
+        <input type="number" id="manualEleStartKm" min="0" step="0.01">
+      </div>
+      <div class="ele-field">
+        <label for="manualEleEndKm"><span data-i18n="fit_eleEndKm">终点里程 (km)</span></label>
+        <input type="number" id="manualEleEndKm" min="0" step="0.01">
+      </div>
+    </div>
+
+    <div class="ele-row">
+      <span class="ele-lbl" data-i18n="fit_eleMode">调整方式</span>
+      <div class="ele-pills">
+        <button type="button" class="ele-pill on" id="manualEleModeInterp" data-i18n="fit_eleModeInterp">起止海拔插值（隧道/局部）</button>
+        <button type="button" class="ele-pill" id="manualEleModeOffset" data-i18n="fit_eleModeOffset">海拔偏移（±m）</button>
+      </div>
+    </div>
+
+    <div class="ele-grid" id="manualEleInterpBox">
+      <div class="ele-field">
+        <label for="manualEleStartM">
+          <span data-i18n="fit_eleStartM">起点海拔 (m)</span>
+          <button type="button" class="ele-link-btn" id="manualElePrefillBtn" data-i18n="fit_eleUseEdge">取边缘有效海拔</button>
+        </label>
+        <input type="number" id="manualEleStartM" step="0.5" data-i18n-ph="fit_eleElePh" placeholder="留空则按另一端平填">
+      </div>
+      <div class="ele-field">
+        <label for="manualEleEndM"><span data-i18n="fit_eleEndM">终点海拔 (m)</span></label>
+        <input type="number" id="manualEleEndM" step="0.5" data-i18n-ph="fit_eleElePh" placeholder="留空则按另一端平填">
+      </div>
+    </div>
+
+    <div class="ele-grid" id="manualEleOffsetBox" style="display:none;grid-template-columns:1fr">
+      <div class="ele-field">
+        <label for="manualEleOffsetM"><span data-i18n="fit_eleOffsetM">整体/区段偏移 (±m)</span></label>
+        <input type="number" id="manualEleOffsetM" step="1" data-i18n-ph="fit_eleOffsetPh" placeholder="如 +30 或 -15">
+      </div>
+    </div>
+
+    <div class="ele-hint" id="manualEleHint" data-i18n="fit_eleInterpHint">两端都填时按距离线性平滑过渡；只填一端则整段按该海拔平直填充（适合隧道/平坦段）。</div>
+
+    <div class="modal-actions">
+      <button type="button" class="btn" id="manualEleCancel" data-i18n="modal_cancel">取消</button>
+      <button type="button" class="btn" id="manualEleApplyBtn">应用到贴图</button>
+      <button type="button" class="btn primary" id="manualEleDlBtn" style="display:none">执行并下载</button>
+    </div>
+  </div>
+</div>
+
+<!-- iOS / Safari 导出与系统分享保存预览弹窗 -->
+<div class="modal-mask" id="stkExportMask">
+  <div class="modal export-modal" role="dialog" aria-modal="true">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+      <h3 style="margin:0"><svg class="ic" aria-hidden="true"><use href="#i-share"/></svg><span data-i18n="stk_iosSaveTitle">保存贴图图片</span></h3>
+      <button type="button" class="btn sm" id="stkExportCloseBtn" style="padding:6px 8px;border-radius:8px;border:1px solid var(--border-subtle);background:transparent;cursor:pointer"><svg class="ic" aria-hidden="true" style="width:14px;height:14px"><use href="#i-x"/></svg></button>
+    </div>
+    <div class="export-preview-box">
+      <img id="stkExportImg" alt="">
+    </div>
+    <div class="export-meta" id="stkExportFileName"></div>
+    <p class="export-tip" id="stkExportHint" data-i18n="stk_iosSaveTip">iPhone / iPad Safari 可直接长按上方图片选择「存储图像」保存到相册，或点击下方「系统分享 / 保存」。</p>
+    <div class="modal-actions" style="flex-wrap:wrap">
+      <a class="btn" id="stkExportDownloadLink" download="sticker.png" data-i18n="stk_iosDownloadFile">下载文件</a>
+      <button type="button" class="btn primary" id="stkExportShareBtn">
+        <svg class="ic" aria-hidden="true"><use href="#i-share"/></svg><span data-i18n="stk_iosShareSave">系统分享 / 保存</span>
+      </button>
+    </div>
+  </div>
+</div>
+
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script src="./static/leaflet.js"></script>
+<script src="./static/trackmap.js"></script>
+<script src="./static/fit.js"></script>
+<script src="./static/gpx.js"></script>
+<script src="./static/sticker.js"></script>
+<script src="./sticker-web.js"></script>
+<script src="./static/sticker-ui.js"></script>
+</body>
+</html>

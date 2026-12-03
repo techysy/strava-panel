@@ -194,5 +194,46 @@ console.log('# GPX selftest');
   ok(Math.abs(pBack.points[0].lon - 121.5315419) < 1e-6, '还原回原 GCJ-02 lon', pBack.points[0].lon);
 }
 
+// ---- 16. 手动海拔校准（区段线性插值 / 单值平填 / 整体偏移 / 多段 / rtept） ----
+{
+  // 5 点沿经线每步 0.01°（~1.112 km/步，共 ~4.45 km），中间第 2~4 点（索引 1..3）为隧道尖峰 900m
+  const g = `<?xml version="1.0"?><gpx><wpt lat="30.01" lon="120"><ele>888</ele><name>tunnel</name></wpt><trk><trkseg>`
+    + `<trkpt lat="30.00" lon="120"><ele>500</ele><time>2026-01-01T00:00:00Z</time></trkpt>`
+    + `<trkpt lat="30.01" lon="120"><ele>900</ele></trkpt>`
+    + `<trkpt lat="30.02" lon="120"/>`
+    + `<trkpt lat="30.03" lon="120"><ele>900</ele><extensions><hr>140</hr></extensions></trkpt>`
+    + `<trkpt lat="30.04" lon="120"><ele>540</ele></trkpt>`
+    + `</trkseg></trk></gpx>`;
+  const p0 = GPX.parse(g);
+  const k1 = p0.points[1].cumKm, k3 = p0.points[3].cumKm;
+  const edge = GPX.edgeElevations(p0, k1, k3);
+  ok(edge.pointCount === 3 && edge.startEle === 500 && edge.endEle === 540, 'GPX edgeElevations 自动参考边缘海拔 500/540', edge);
+
+  // 1) 区段起止线性插值（510 -> 530，中点应为 520，wpt 888 与 extensions 保留）
+  const r1 = GPX.manualCalibrateElevation(g, { startKm: k1, endKm: k3, mode: 'interp', startEle: 510, endEle: 530 });
+  ok(r1.xml && r1.count === 3, 'GPX 手动插值校准 3 点（含自闭合无 ele 点）', r1.count);
+  const p1 = GPX.parse(r1.xml);
+  ok(near(p1.points[0].ele, 500, 0.1) && near(p1.points[4].ele, 540, 0.1), '区间外点海拔保持 500/540');
+  ok(near(p1.points[2].ele, 520, 0.5), '隧道中点插值 ≈ 520m', p1.points[2].ele);
+  ok(p1.elevGain === 40, '消除隧道尖峰后爬升 = 40m', p1.elevGain);
+  ok(r1.xml.includes('<wpt lat="30.01" lon="120"><ele>888</ele>'), '<wpt> 路标点不被误改');
+  ok(r1.xml.includes('<extensions><hr>140</hr></extensions>') && r1.xml.includes('<time>2026-01-01T00:00:00Z</time>'), '扩展传感器与时间戳保留');
+
+  // 2) 单值平直填充（仅填 endEle=600）
+  const r2 = GPX.manualCalibrateElevation(g, { startKm: k1, endKm: k3, mode: 'interp', startEle: null, endEle: 600 });
+  const p2 = GPX.parse(r2.xml);
+  ok(p2.points[1].ele === 600 && p2.points[2].ele === 600 && p2.points[3].ele === 600, 'GPX 单值平直填充 600m');
+
+  // 3) 整条轨迹偏移 (-20m)
+  const r3 = GPX.manualCalibrateElevation(r1.xml, { startKm: 0, endKm: null, mode: 'offset', offsetM: -20 });
+  const p3 = GPX.parse(r3.xml);
+  ok(r3.count === 5 && near(p3.points[0].ele, 480, 0.1) && near(p3.points[4].ele, 520, 0.1), 'GPX 整条轨迹 -20m 偏移正确');
+
+  // 4) rtept 回退路线
+  const gRte = `<gpx><rte><rtept lat="30" lon="120"><ele>100</ele></rtept><rtept lat="30.01" lon="120"><ele>110</ele></rtept></rte></gpx>`;
+  const rRte = GPX.manualCalibrateElevation(gRte, { startKm: 0, endKm: null, mode: 'offset', offsetM: 15 });
+  ok(rRte.count === 2 && GPX.parse(rRte.xml).points[0].ele === 115 && GPX.parse(rRte.xml).points[1].ele === 125, 'rtept 路线手动偏移校准正确');
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

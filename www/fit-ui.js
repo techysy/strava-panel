@@ -124,6 +124,7 @@ const FitUI = (() => {
     const [gone] = fitFiles.splice(i, 1);
     if (gone) {
       cropDraft.delete(gone.id);
+      if (lastProfileRange && lastProfileRange.fid === gone.id) lastProfileRange = null;
       if (selectedFid === gone.id) selectedFid = fitFiles[0] ? fitFiles[0].id : 0;
     }
     if (crop && crop.fid === gone?.id) crop = null;
@@ -149,6 +150,7 @@ const FitUI = (() => {
     fitFiles.length = 0;
     crop = null;
     cropDraft.clear();
+    lastProfileRange = null;
     cropMode = false;
     splitMode = false;
     cropHandles = null;
@@ -326,14 +328,21 @@ const FitUI = (() => {
       });
       const r = FIT.applyElevation(f.bytes, eles);
       if (!r.bytes) { toast(t('fit_eleNone'), true); return; }
+      const outName = baseName(f.name) + '-ele.fit';
       if (mode === 'list') {
-        const a = pushDerived(baseName(f.name) + '-ele.fit', r.bytes);
+        const a = pushDerived(outName, r.bytes);
         if (!a) { toast(t('fit_parseFail'), false); return; }
         selectedFid = a.id;
         renderList(); renderPanel();
+        const st = typeof TrackMap !== 'undefined' ? TrackMap.state('fitMap') : null;
+        if (st && st.fullscreen) TrackMap.rerenderFullscreen(st, { fit: false });
       } else {
-        download(new Blob([r.bytes], { type: 'application/octet-stream' }), baseName(f.name) + '-ele.fit');
+        download(new Blob([r.bytes], { type: 'application/octet-stream' }), outName);
         renderMap([r.bytes]);
+        const previewFile = { id: f.id, name: outName, bytes: r.bytes, sum: FIT.summarize(r.bytes) };
+        renderProfile(previewFile);
+        const st = typeof TrackMap !== 'undefined' ? TrackMap.state('fitMap') : null;
+        if (st && st.fullscreen) mountFsProfileFloat(st, st.map, previewFile);
       }
       toast(t('fit_eleDone', { n: r.count }), true);
     } catch (e) {
@@ -375,14 +384,21 @@ const FitUI = (() => {
       // DEM 是 ~11m 网格量化值，逐点直写会有台阶、1m 阈值会放大——窗口 5 平滑
       const r = FIT.rewriteElevation(f.bytes, smoothSeries(eles, 5));
       if (!r.bytes) { toast(t('fit_eleNone'), true); return; }
+      const outName = baseName(f.name) + '-dem.fit';
       if (mode === 'list') {
-        const a = pushDerived(baseName(f.name) + '-dem.fit', r.bytes);
+        const a = pushDerived(outName, r.bytes);
         if (!a) { toast(t('fit_parseFail'), false); return; }
         selectedFid = a.id;
         renderList(); renderPanel();
+        const st = typeof TrackMap !== 'undefined' ? TrackMap.state('fitMap') : null;
+        if (st && st.fullscreen) TrackMap.rerenderFullscreen(st, { fit: false });
       } else {
-        download(new Blob([r.bytes], { type: 'application/octet-stream' }), baseName(f.name) + '-dem.fit');
+        download(new Blob([r.bytes], { type: 'application/octet-stream' }), outName);
         renderMap([r.bytes]);
+        const previewFile = { id: f.id, name: outName, bytes: r.bytes, sum: FIT.summarize(r.bytes) };
+        renderProfile(previewFile);
+        const st = typeof TrackMap !== 'undefined' ? TrackMap.state('fitMap') : null;
+        if (st && st.fullscreen) mountFsProfileFloat(st, st.map, previewFile);
       }
       toast(t('fit_recalibDone', { n: r.count }), true);
     } catch (e) {
@@ -391,6 +407,75 @@ const FitUI = (() => {
       _eleBusy = false;
       if (btn) { btn.disabled = false; btn.textContent = btnTxt; }
     }
+  }
+  function runManualEle(mode, params) {
+    const f = getSelectedFile();
+    if (!f) return false;
+    try {
+      const r = FIT.manualCalibrateElevation(f.bytes, params);
+      if (!r.bytes) {
+        toast(t(params && params.mode === 'offset' ? 'fit_eleNoOffsetPts' : 'fit_eleManualNone'), false);
+        return false;
+      }
+      const stem = baseName(f.name);
+      const outName = (stem.endsWith('-ele') ? stem : stem + '-ele') + '.fit';
+      if (mode === 'list') {
+        const a = pushDerived(outName, r.bytes);
+        if (!a) { toast(t('fit_parseFail'), false); return false; }
+        selectedFid = a.id;
+        renderList(); renderPanel();
+        const st = typeof TrackMap !== 'undefined' ? TrackMap.state('fitMap') : null;
+        if (st && st.fullscreen) TrackMap.rerenderFullscreen(st, { fit: false });
+      } else {
+        download(new Blob([r.bytes], { type: 'application/octet-stream' }), outName);
+        renderMap([r.bytes]);
+        const previewFile = { id: f.id, name: outName, bytes: r.bytes, sum: FIT.summarize(r.bytes) };
+        renderProfile(previewFile);
+        const st = typeof TrackMap !== 'undefined' ? TrackMap.state('fitMap') : null;
+        if (st && st.fullscreen) mountFsProfileFloat(st, st.map, previewFile);
+      }
+      toast(t('fit_eleManualDone', { n: r.count }), true);
+      return true;
+    } catch (e) {
+      toast(t('fit_fail') + ' ' + (e.message || e), false);
+      return false;
+    }
+  }
+  function openManualEle() {
+    const f = getSelectedFile();
+    if (!f || _eleBusy) return;
+    if (typeof openManualEleModal !== 'function') return;
+    let info;
+    try { info = FIT.elevationInfo(f.bytes, 500); }
+    catch (e) { toast(t('fit_parseFail') + ': ' + (e.message || e), false); return; }
+    if (!info || !info.points) { toast(t('fit_noPoints'), false); return; }
+
+    let cropRange = null;
+    if (cropMode && crop && crop.fid === f.id) {
+      cropRange = FIT.kmRangeForTsIndices(f.bytes, crop.i0, crop.i1);
+    } else if (cropDraft.has(f.id)) {
+      const d = cropDraft.get(f.id);
+      if (d) cropRange = FIT.kmRangeForTsIndices(f.bytes, d.i0, d.i1);
+    }
+    const profRange = (lastProfileRange && lastProfileRange.fid === f.id)
+      ? { startKm: lastProfileRange.startKm, endKm: lastProfileRange.endKm }
+      : null;
+    const initialRange = (cropMode && crop && crop.fid === f.id && cropRange) ? cropRange : profRange;
+    const gainTxt = info.hasEle ? (' · ↑' + Math.round(info.gain) + 'm') : '';
+
+    openManualEleModal({
+      subtitle: f.name + ' · ' + info.totalKm.toFixed(2) + ' km' + gainTxt,
+      totalKm: info.totalKm,
+      samples: info.samples,
+      initialRange,
+      cropRange,
+      profRange,
+      getEdgeElevations: (s, e) => FIT.edgeElevations(f.bytes, s, e),
+      applyLabel: t('fit_toList'),
+      downloadLabel: t('fit_actionRun'),
+      onApply: (params) => runManualEle('list', params),
+      onDownload: (params) => runManualEle('', params),
+    });
   }
   function runGcjFix(mode) {
     const f = getSelectedFile();
@@ -639,8 +724,9 @@ const FitUI = (() => {
     for (const k of ['grade', 'surface', 'spd', 'hr', 'cad', 'temp', 'pw']) {
       avail[k] = prof.some(p => p[k] != null);
     }
-    return { prof, totalKm, hasEle, gain, loss, avail };
+    return { prof, totalKm, hasEle, gain, loss, avail, fid: f ? f.id : 0 };
   }
+  let lastProfileRange = null;
   // 复合剖面：海拔为底图，其他通道按各自量程叠加（右侧图例标注）。
   // 通道定义参照 gpx.studio 的剖面设置：坡度/路面/时速/心率/踏频/温度/功率
   // dropZero：0 表示「该时刻无数据」（停表/未记录），统计时剔除
@@ -774,7 +860,8 @@ const FitUI = (() => {
         }
       }
     }
-    svg += '<line class="pc-cursor" x1="0" y1="' + padT + '" x2="0" y2="' + (padT + elevH) + '" stroke="' + C.brand + '" stroke-width="1" stroke-dasharray="3 3" opacity="0"/>'
+    svg += '<rect class="pc-sel" x="0" y="' + padT + '" width="0" height="' + elevH + '" fill="' + C.brand + '" opacity="0"/>'
+      + '<line class="pc-cursor" x1="0" y1="' + padT + '" x2="0" y2="' + (padT + elevH) + '" stroke="' + C.brand + '" stroke-width="1" stroke-dasharray="3 3" opacity="0"/>'
       + '<circle class="pc-dot" r="4" fill="' + C.brand + '" stroke="#fff" stroke-width="1.5" opacity="0"/>'
       + '<text x="' + padL + '" y="' + (h - 4) + '" font-size="9" fill="' + C.muted + '">0 km</text>'
       + '<text x="' + (w - padR) + '" y="' + (h - 4) + '" text-anchor="end" font-size="9" fill="' + C.muted + '">' + pd.totalKm.toFixed(1) + ' km</text>'
@@ -792,8 +879,22 @@ const FitUI = (() => {
     }
     container.innerHTML = svg;
     const svgEl = container.querySelector('svg'), cursor = container.querySelector('.pc-cursor'),
-      dot = container.querySelector('.pc-dot'), tip = container.querySelector('.prof-tip');
+      dot = container.querySelector('.pc-dot'), tip = container.querySelector('.prof-tip'),
+      selRect = container.querySelector('.pc-sel');
     let mapDot = null;
+    let dragStart = null, dragMoved = false;
+    const pxInfo = (clientX) => {
+      const rect = svgEl.getBoundingClientRect();
+      const px = (clientX - rect.left) * (w / rect.width);
+      const frac = Math.max(0, Math.min(1, (px - padL) / iw));
+      const idx = Math.round(frac * (prof.length - 1));
+      return { frac, idx, px: Math.max(padL, Math.min(padL + iw, px)), km: prof[idx].distKm };
+    };
+    svgEl.addEventListener('mousedown', (ev) => {
+      if (ev.button !== 0) return;
+      dragStart = pxInfo(ev.clientX);
+      dragMoved = false;
+    });
     svgEl.addEventListener('mousemove', (ev) => {
       const rect = svgEl.getBoundingClientRect();
       const px = (ev.clientX - rect.left) * (w / rect.width);
@@ -803,17 +904,31 @@ const FitUI = (() => {
       const cx = X(i), cy = Y(p.ele);
       cursor.setAttribute('x1', cx); cursor.setAttribute('x2', cx); cursor.setAttribute('opacity', '1');
       dot.setAttribute('cx', cx); dot.setAttribute('cy', cy); dot.setAttribute('opacity', '1');
-      // 提示：里程 + 海拔 + 所有可见通道的当前值
-      const bits = [p.distKm.toFixed(1) + ' km'];
-      if (p.ele != null) bits.push(Math.round(p.ele) + ' m');
-      chans.forEach(c => {
-        if (c.key === 'surface') { if (p.surface != null) bits.push(t('fit_chSurface') + ' ' + t(SURFACE_NAMES[p.surface] || 'fit_surfaceOther')); return; }
-        if (p[c.key] != null) {
-          const v = (c.scale ? p[c.key] * c.scale : p[c.key]);
-          bits.push(t(c.label) + ' ' + (Math.abs(v) >= 10 ? Math.round(v) : v.toFixed(1)) + (c.unit ? ' ' + c.unit : ''));
+      if (dragStart) {
+        const cur = pxInfo(ev.clientX);
+        if (Math.abs(cur.px - dragStart.px) >= 4) dragMoved = true;
+        if (dragMoved && selRect) {
+          const x1 = Math.min(dragStart.px, cur.px), x2 = Math.max(dragStart.px, cur.px);
+          const k1 = Math.min(dragStart.km, cur.km), k2 = Math.max(dragStart.km, cur.km);
+          selRect.setAttribute('x', x1.toFixed(1));
+          selRect.setAttribute('width', Math.max(1, x2 - x1).toFixed(1));
+          selRect.setAttribute('opacity', '0.18');
+          tip.textContent = k1.toFixed(2) + ' ~ ' + k2.toFixed(2) + ' km';
         }
-      });
-      tip.textContent = bits.join(' · ');
+      }
+      if (!dragMoved) {
+        // 提示：里程 + 海拔 + 所有可见通道的当前值
+        const bits = [p.distKm.toFixed(1) + ' km'];
+        if (p.ele != null) bits.push(Math.round(p.ele) + ' m');
+        chans.forEach(c => {
+          if (c.key === 'surface') { if (p.surface != null) bits.push(t('fit_chSurface') + ' ' + t(SURFACE_NAMES[p.surface] || 'fit_surfaceOther')); return; }
+          if (p[c.key] != null) {
+            const v = (c.scale ? p[c.key] * c.scale : p[c.key]);
+            bits.push(t(c.label) + ' ' + (Math.abs(v) >= 10 ? Math.round(v) : v.toFixed(1)) + (c.unit ? ' ' + c.unit : ''));
+          }
+        });
+        tip.textContent = bits.join(' · ');
+      }
       tip.style.opacity = '1';
       tip.style.left = (cx / w * 100) + '%';
       tip.style.top = (Math.min(cy, padT + elevH) / h * 100) + '%';
@@ -822,7 +937,16 @@ const FitUI = (() => {
         else mapDot.setLatLng([p._lat, p._lon]);
       }
     });
+    svgEl.addEventListener('mouseup', (ev) => {
+      if (!dragStart) return;
+      if (dragMoved && pd.fid) {
+        const cur = pxInfo(ev.clientX);
+        lastProfileRange = { fid: pd.fid, startKm: Math.min(dragStart.km, cur.km), endKm: Math.max(dragStart.km, cur.km) };
+      }
+      dragStart = null; dragMoved = false;
+    });
     svgEl.addEventListener('mouseleave', () => {
+      dragStart = null; dragMoved = false;
       cursor.setAttribute('opacity', '0'); dot.setAttribute('opacity', '0'); tip.style.opacity = '0';
       if (mapDot) { mapDot.remove(); mapDot = null; }
     });
@@ -832,10 +956,10 @@ const FitUI = (() => {
     return map[v] || '#9ca3af';
   }
 
-  function renderProfile() {
+  function renderProfile(fileOverride) {
     const card = $('fitEleCard');
     if (!card) return;
-    const sf = getSelectedFile();
+    const sf = fileOverride || getSelectedFile();
     if (!sf) { card.style.display = 'none'; return; }
     card.style.display = '';
     const body = $('fitEleProfile');
@@ -861,7 +985,8 @@ const FitUI = (() => {
   // 按钮带 ▾ 下拉菜单，点击对应按钮展开各自的菜单项。
   const FIT_ACTIONS = {
     ele: { run: () => runEleCalib(''), list: () => runEleCalib('list'),
-           recalib: () => runEleRecalib(''), recalibList: () => runEleRecalib('list') },
+           recalib: () => runEleRecalib(''), recalibList: () => runEleRecalib('list'),
+           manual: () => openManualEle() },
     gcj: { run: () => runGcjFix(''), list: () => runGcjFix('list') },
   };
   function actionMenuHtml(kind) {
@@ -871,7 +996,8 @@ const FitUI = (() => {
       + '<div class="pl-menu-item" data-act="list">' + escapeHtml(t('fit_toList')) + '</div>';
     if (kind === 'ele') {
       html += '<div class="pl-menu-item" data-act="recalib">' + escapeHtml(t('fit_eleRecalib')) + '</div>'
-        + '<div class="pl-menu-item" data-act="recalibList">' + escapeHtml(t('fit_eleRecalib') + ' · ' + t('fit_toList')) + '</div>';
+        + '<div class="pl-menu-item" data-act="recalibList">' + escapeHtml(t('fit_eleRecalib') + ' · ' + t('fit_toList')) + '</div>'
+        + '<div class="pl-menu-item" data-act="manual">' + escapeHtml(t('fit_eleManual')) + '</div>';
     }
     return html;
   }
@@ -938,6 +1064,12 @@ const FitUI = (() => {
   function closeProfileMenu() {
     document.querySelectorAll('.pl-menu').forEach(m => { m.style.display = 'none'; });
   }
+  function renderProfileMenu() {
+    const menu = $('fitProfileMenu');
+    if (!menu || menu.style.display === 'none') return;
+    const sf = getSelectedFile();
+    menu.innerHTML = profileMenuHtml(sf ? eleProfileData(sf) : null);
+  }
   function onProfileMenuChange(ev) {
     const inp = ev.target;
     if (!inp || inp.type !== 'checkbox') return;
@@ -991,10 +1123,10 @@ const FitUI = (() => {
     }
   }
   // 全屏态：剖面 + 校正按钮收进右下玻璃浮窗（GPX 同款 .tm-float-glass），hover 联动全屏地图
-  function mountFsProfileFloat(st, map) {
+  function mountFsProfileFloat(st, map, fileOverride) {
     const host = st && st.fsMapEl; if (!host) return;
     let fl = host.querySelector('.tm-float-ele'); if (fl) fl.remove();
-    const sf = getSelectedFile();
+    const sf = fileOverride || getSelectedFile();
     if (!sf) { layoutFsFloats(); return; }   // 海拔浮窗卸载后文件列表回落贴底
     const pd = eleProfileData(sf);
     fl = document.createElement('div');
@@ -1803,5 +1935,5 @@ const FitUI = (() => {
     _authPillTimer = setInterval(refreshAuthPill, 60000);   // 授权状态低频轮询（用户可能在别处完成授权）
   }
 
-  return { init, relang, addFiles, remove, clearAll, pickFiles, downloadFile, runStrip, runConvert, runEleCalib, runGcjFix, runSensorImport, runSplit, runCombine, toggleCrop, toggleSplit, cropApply, cropApplyAll, cropDownload, cropReset, cropSelectFile, selectFile, splitSuggest, splitClearCuts, splitGo, runUpload, reauthForUpload, ensureFs, toggleProfileMenu, closeProfileMenu, toggleActionMenu };
+  return { init, relang, addFiles, remove, clearAll, pickFiles, downloadFile, runStrip, runConvert, runEleCalib, runManualEle, openManualEle, runGcjFix, runSensorImport, runSplit, runCombine, toggleCrop, toggleSplit, cropApply, cropApplyAll, cropDownload, cropReset, cropSelectFile, selectFile, splitSuggest, splitClearCuts, splitGo, runUpload, reauthForUpload, ensureFs, toggleProfileMenu, closeProfileMenu, toggleActionMenu };
 })();

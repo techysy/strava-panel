@@ -7,7 +7,7 @@
  *   1. 支持 FIT（全量逐点）、GPX（含 <wpt> CP 点与扩展传感器）、以及 StravaPanel
  *      本地 SQLite 骑行库活动（含 Streams 逐点裁切与年度/月度里程联动统计）；
  *   2. 任意起止点区间 [i0, i1] 精确重算赛段指标，CP 打卡点跟随裁切重算相对公里数；
- *   3. 内置官方三色 Strava 矢量 Logo、5 套字体风格、9 套精选透明贴图版式、
+ *   3. 内置官方三色 Strava 矢量 Logo、14 套多风格字体栈、17 套精选透明贴图版式、
  *      独立起点/终点开关（闭环防重合双色合一点）及标题防碰撞排版。
  * ==========================================================================*/
 
@@ -36,15 +36,94 @@ const Sticker = (() => {
   ];
 
   const FONTS = [
-    { id: 'sans',    zh: '现代黑体', en: 'Modern Sans', family: '"Inter", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", "Segoe UI", system-ui, sans-serif', w: '800' },
-    { id: 'sport',   zh: '硬朗赛道', en: 'Sport Condensed', family: '"Bahnschrift", "DIN Alternate", "Oswald", "Arial Narrow", "PingFang SC", "Microsoft YaHei UI", sans-serif', w: '700' },
-    { id: 'display', zh: '醒目粗体', en: 'Bold Display', family: '"Impact", "Arial Black", "PingFang SC", "Microsoft YaHei", sans-serif', w: '900' },
-    { id: 'serif',   zh: '杂志衬线', en: 'Editorial Serif', family: '"Georgia", "Songti SC", "SimSun", "Times New Roman", serif', w: '700' },
-    { id: 'mono',    zh: '等宽码表', en: 'Mono Telemetry', family: '"JetBrains Mono", "Cascadia Mono", "Consolas", "Courier New", monospace', w: '700' },
+    {
+      id: 'sans', zh: '现代黑体', en: 'Modern Sans', sample: '42.8km',
+      family: '"-apple-system", "SF Pro Display", "Segoe UI", "PingFang SC", "Hiragino Sans GB", "HarmonyOS Sans SC", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif',
+      w: '800', labelW: '600', style: 'normal', tracking: 0,
+    },
+    {
+      id: 'sport', zh: '硬朗赛道', en: 'Sport Condensed', sample: '42.8km',
+      family: '"DIN Condensed", "DIN Alternate", "Bahnschrift Condensed", "Arial Narrow", "Bahnschrift", "PingFang SC", "Microsoft YaHei UI", sans-serif',
+      w: '700', labelW: '600', style: 'normal', tracking: 0.02,
+    },
+    {
+      id: 'aero', zh: '竞速斜体', en: 'Aero Italic', sample: '42.8km',
+      family: '"Trebuchet MS", "Avenir Next", "Helvetica Neue", "Segoe UI", "PingFang SC", "Microsoft YaHei UI", sans-serif',
+      w: '800', labelW: '700', style: 'italic', tracking: 0.02,
+    },
+    {
+      id: 'display', zh: '海报特粗', en: 'Poster Black', sample: '42.8km',
+      family: '"Arial Black", "Futura", "Avenir Next", "Impact", "Hiragino Sans", "SimHei", "PingFang SC", "Microsoft YaHei", sans-serif',
+      w: '900', labelW: '700', style: 'normal', tracking: -0.01,
+    },
+    {
+      id: 'impact', zh: '重磅窄标', en: 'Impact Tall', sample: '42.8km',
+      family: '"Impact", "DIN Condensed", "Avenir Next Condensed", "Arial Narrow", "SimHei", "Microsoft YaHei", sans-serif',
+      w: '900', labelW: '700', style: 'normal', tracking: 0.03,
+    },
+    {
+      id: 'light', zh: '极细轻盈', en: 'Ultra Light', sample: '42.8km',
+      family: '"Segoe UI Light", "Helvetica Neue", "PingFang SC", "DengXian Light", "Microsoft YaHei UI Light", sans-serif',
+      w: '300', labelW: '300', style: 'normal', tracking: 0.04,
+    },
+    {
+      id: 'round', zh: '圆润亲和', en: 'Soft Rounded', sample: '42.8km',
+      family: '"YouYuan", "Arial Rounded MT Bold", "Hiragino Maru Gothic ProN", "Trebuchet MS", "PingFang SC", "Microsoft YaHei", sans-serif',
+      w: '700', labelW: '600', style: 'normal', tracking: 0.01,
+    },
+    {
+      id: 'wide', zh: '宽体机能', en: 'Wide Tech', sample: '42.8km',
+      family: '"Verdana", "Copperplate", "Avenir", "Tahoma", "PingFang SC", "Microsoft YaHei UI", sans-serif',
+      w: '700', labelW: '600', style: 'normal', tracking: 0.06,
+    },
+    {
+      id: 'mono', zh: '等宽码表', en: 'Mono Telemetry', sample: '42.8km',
+      family: '"Cascadia Mono", "Consolas", "SF Mono", "Menlo", "ui-monospace", "Courier New", monospace',
+      w: '700', labelW: '600', style: 'normal', tracking: 0,
+    },
+    {
+      id: 'terminal', zh: '复古电台', en: 'Retro Terminal', sample: '42.8km',
+      family: '"Lucida Console", "Courier New", "Menlo", "Consolas", monospace',
+      w: '700', labelW: '600', style: 'normal', tracking: 0.07,
+    },
+    {
+      id: 'serif', zh: '杂志衬线', en: 'Editorial Serif', sample: '42.8km',
+      family: '"Georgia", "Songti SC", "Hiragino Mincho ProN", "STSong", "SimSun", "Times New Roman", serif',
+      w: '700', labelW: '600', style: 'normal', tracking: 0,
+    },
+    {
+      id: 'editorialItalic', zh: '优雅斜衬', en: 'Vogue Italic', sample: '42.8km',
+      family: '"Palatino Linotype", "Palatino", "Baskerville", "Book Antiqua", "Georgia", "Songti SC", "SimSun", serif',
+      w: '700', labelW: '400', style: 'italic', tracking: 0.02,
+    },
+    {
+      id: 'kaiti', zh: '中式楷韵', en: 'Chinese Kai', sample: '骑行 42.8',
+      family: '"STKaiti", "KaiTi", "Kaiti SC", "BiauKai", "Hiragino Mincho ProN", "Songti SC", "Georgia", serif',
+      w: '700', labelW: '600', style: 'normal', tracking: 0.02,
+    },
+    {
+      id: 'script', zh: '手写签名', en: 'Signature Script', sample: 'Ride 42.8',
+      family: '"Segoe Script", "Segoe Print", "Snell Roundhand", "Bradley Hand", "Marker Felt", "Zapfino", "KaiTi", cursive',
+      w: '700', labelW: '600', style: 'normal', tracking: 0.01,
+    },
   ];
 
   function fontSpec(fontId) {
     return FONTS.find(f => f.id === fontId) || FONTS[0];
+  }
+
+  function setCanvasFont(ctx, fSpec, px, opts = {}) {
+    const spec = fSpec || FONTS[0];
+    const size = Math.max(8, Math.round(px));
+    const role = opts.role || 'value';
+    let w = opts.weight || (role === 'label' ? (spec.labelW || '600') : (spec.w || '700'));
+    if (role === 'label' && spec.w === '300') w = '300';
+    const isItalic = opts.italic != null ? !!opts.italic : (spec.style === 'italic');
+    ctx.font = `${isItalic ? 'italic ' : ''}${w} ${size}px ${spec.family}`;
+    const trk = opts.tracking != null ? opts.tracking : (spec.tracking || 0);
+    if ('letterSpacing' in ctx) {
+      ctx.letterSpacing = trk ? `${(trk * size).toFixed(1)}px` : '0px';
+    }
   }
 
   function haversineM(aLat, aLon, bLat, bLon) {
@@ -325,8 +404,21 @@ const Sticker = (() => {
   // ---- 赛段区间精确重算（支持任意 [i0, i1] 裁切，跨断点不虚增）----
   function computeStats(track, rawI0 = 0, rawI1 = null, opts = {}) {
     const pts = track && track.pts ? track.pts : [];
+    const hasGainOvr = opts.elevGainOverride != null && opts.elevGainOverride !== '' && Number.isFinite(Number(opts.elevGainOverride));
+    const hasMaxEleOvr = opts.maxEleOverride != null && opts.maxEleOverride !== '' && Number.isFinite(Number(opts.maxEleOverride));
     if (!pts.length && track && track.summaryStats) {
-      return { ...track.summaryStats, dbStats: track.dbStats || null };
+      const base = { ...track.summaryStats, dbStats: track.dbStats || null };
+      const rawMaxEle = base.maxEle ?? null;
+      return {
+        ...base,
+        elevGain: hasGainOvr ? Math.max(0, Math.round(Number(opts.elevGainOverride))) : base.elevGain,
+        maxEle: hasMaxEleOvr ? Math.round(Number(opts.maxEleOverride)) : base.maxEle,
+        _rawMinEle: base.minEle ?? null,
+        _rawMaxEle: rawMaxEle,
+        elevGainOverridden: hasGainOvr,
+        maxEleOverridden: hasMaxEleOvr,
+        eleCalibrated: !!track.eleCalibrated,
+      };
     }
     if (!pts.length) throw new Error('无轨迹点可统计');
     const gapSec = opts.gapSec ?? GAP_SEC;
@@ -509,6 +601,12 @@ const Sticker = (() => {
       calories = Math.round(track.calories * Math.min(1, (elapsedSec || effectiveTimeSec) / fullSpan));
     }
 
+    const rawElevGain = (!track.eleCalibrated && ss?.elevGain != null)
+      ? ss.elevGain
+      : (minEle != null ? Math.round(elevGain) : null);
+    const rawMinEle = minEle != null ? Math.round(minEle) : null;
+    const rawMaxEle = maxEle != null ? Math.round(maxEle) : null;
+
     return {
       i0,
       i1,
@@ -521,10 +619,15 @@ const Sticker = (() => {
       avgSpeedKmh,
       maxSpeedKmh: ss?.maxSpeedKmh ?? (maxSpdMs > 0 ? maxSpdMs * 3.6 : null),
       avgPaceSec,
-      elevGain: ss?.elevGain ?? (minEle != null ? Math.round(elevGain) : null),
+      elevGain: hasGainOvr ? Math.max(0, Math.round(Number(opts.elevGainOverride))) : rawElevGain,
       elevLoss: minEle != null ? Math.round(elevLoss) : null,
-      minEle: minEle != null ? Math.round(minEle) : null,
-      maxEle: maxEle != null ? Math.round(maxEle) : null,
+      minEle: rawMinEle,
+      maxEle: hasMaxEleOvr ? Math.round(Number(opts.maxEleOverride)) : rawMaxEle,
+      _rawMinEle: rawMinEle,
+      _rawMaxEle: rawMaxEle,
+      elevGainOverridden: hasGainOvr,
+      maxEleOverridden: hasMaxEleOvr,
+      eleCalibrated: !!track.eleCalibrated,
       avgGradePct,
       avgPower: ss?.avgPower ?? (pwW > 0 ? Math.round(pwSum / pwW) : null),
       maxPower,
@@ -538,6 +641,257 @@ const Sticker = (() => {
       cps,
       dbStats: track.dbStats || null,
     };
+  }
+
+  // ---- 轨迹累计里程与手动海拔校准（GPX / FIT / 骑行库通用）----
+  function buildCumKmList(track, gapSec = GAP_SEC) {
+    const pts = (track && track.pts) || [];
+    const n = pts.length;
+    const out = new Array(n);
+    if (!n) return out;
+    const moveThreshold = (track.sport === 'running' || track.sport === 'walking' || track.sport === 'hiking') ? 0.35 : 0.5;
+    const useStreamsDist = track.kind === 'fit' || track.kind === 'db';
+    let distM = 0;
+    let pendingGpsM = 0;
+    let prev = null;
+    let prevGps = null;
+    let lastDistM = null;
+
+    for (let i = 0; i < n; i++) {
+      const p = pts[i];
+      const hasCoord = validLatLon(p.lat, p.lon);
+      const dtRaw = (prev && p.ts != null && prev.ts != null) ? (p.ts - prev.ts) : null;
+      const segChanged = prev != null && p.segIdx != null && prev.segIdx != null && p.segIdx !== prev.segIdx;
+      let isSegBreak = segChanged;
+      if (!isSegBreak && prev != null && dtRaw != null && dtRaw >= gapSec) {
+        if (useStreamsDist) {
+          isSegBreak = true;
+        } else {
+          const hopM = (hasCoord && prevGps) ? haversineM(prevGps.lat, prevGps.lon, p.lat, p.lon) : 0;
+          const approxSpd = dtRaw > 0 ? hopM / dtRaw : 0;
+          if (dtRaw >= 600 || approxSpd < moveThreshold) isSegBreak = true;
+        }
+      }
+      if (isSegBreak) {
+        if (pendingGpsM > 0) { distM += pendingGpsM; pendingGpsM = 0; }
+        prevGps = null;
+        lastDistM = null;
+      }
+      let jumpBad = false;
+      if (prev && !isSegBreak) {
+        let gpsHop = 0;
+        if (hasCoord && prevGps) {
+          const rawDm = haversineM(prevGps.lat, prevGps.lon, p.lat, p.lon);
+          if (p.ts != null && prev.ts != null && (p.ts - prev.ts) <= 5 && rawDm > 500) {
+            jumpBad = true;
+          } else {
+            gpsHop = rawDm;
+          }
+        }
+        let stepM = 0;
+        if (useStreamsDist) {
+          if (p.distM != null && lastDistM != null && p.distM >= lastDistM) {
+            stepM = p.distM - lastDistM;
+            pendingGpsM = 0;
+            lastDistM = p.distM;
+          } else if (p.distM != null && lastDistM == null) {
+            stepM = pendingGpsM;
+            pendingGpsM = 0;
+            lastDistM = p.distM;
+          } else {
+            pendingGpsM += gpsHop;
+          }
+        } else {
+          stepM = gpsHop;
+        }
+        distM += stepM;
+      }
+      if (hasCoord && !jumpBad) prevGps = p;
+      if (p.distM != null && lastDistM == null) lastDistM = p.distM;
+      out[i] = (distM + pendingGpsM) / 1000;
+      prev = p;
+    }
+    return out;
+  }
+
+  function rangeIndexBounds(cumKm, startKm = 0, endKm = null) {
+    const totalKm = cumKm.length ? cumKm[cumKm.length - 1] : 0;
+    const loKm = Math.max(0, Number.isFinite(Number(startKm)) ? Number(startKm) : 0);
+    const hiKm = (endKm == null || endKm === '') ? totalKm : Number(endKm);
+    if (!Number.isFinite(hiKm)) throw new Error('无效的终点里程');
+    if (hiKm < loKm) throw new Error('终点里程不能小于起点里程');
+    const eps = 1e-6;
+    let firstIn = -1, lastIn = -1;
+    for (let i = 0; i < cumKm.length; i++) {
+      const k = cumKm[i];
+      if (k >= loKm - eps && k <= hiKm + eps) {
+        if (firstIn < 0) firstIn = i;
+        lastIn = i;
+      }
+    }
+    return { loKm, hiKm, totalKm, firstIn, lastIn };
+  }
+
+  function elevationInfo(track, maxSamples = 500) {
+    const pts = (track && track.pts) || [];
+    if (!pts.length) {
+      return { points: 0, totalKm: 0, hasEle: false, minEle: null, maxEle: null, gain: 0, loss: 0, samples: [] };
+    }
+    const cumKm = buildCumKmList(track);
+    const totalKm = cumKm[pts.length - 1] || 0;
+    let minEle = null, maxEle = null, hasEle = false;
+    for (const p of pts) {
+      if (p.ele == null || !Number.isFinite(p.ele)) continue;
+      hasEle = true;
+      if (minEle === null || p.ele < minEle) minEle = p.ele;
+      if (maxEle === null || p.ele > maxEle) maxEle = p.ele;
+    }
+    const st = computeStats(track, 0, pts.length - 1);
+    const n = Math.max(2, Math.floor(maxSamples) || 500);
+    const samples = [];
+    if (pts.length <= n) {
+      for (let i = 0; i < pts.length; i++) {
+        samples.push({ cumKm: cumKm[i], ele: pts[i].ele ?? null, ts: pts[i].ts ?? null });
+      }
+    } else {
+      for (let i = 0; i < n; i++) {
+        const idx = Math.round(i * (pts.length - 1) / (n - 1));
+        samples.push({ cumKm: cumKm[idx], ele: pts[idx].ele ?? null, ts: pts[idx].ts ?? null });
+      }
+    }
+    return {
+      points: pts.length,
+      totalKm,
+      hasEle,
+      minEle,
+      maxEle,
+      gain: st.elevGain ?? 0,
+      loss: st.elevLoss ?? 0,
+      samples,
+    };
+  }
+
+  function edgeElevations(track, startKm = 0, endKm = null) {
+    const pts = (track && track.pts) || [];
+    if (!pts.length) return { startEle: null, endEle: null, pointCount: 0, totalKm: 0 };
+    const cumKm = buildCumKmList(track);
+    const b = rangeIndexBounds(cumKm, startKm, endKm);
+    if (b.firstIn < 0) return { startEle: null, endEle: null, pointCount: 0, totalKm: b.totalKm };
+    let startEle = null, endEle = null;
+    for (let i = b.firstIn - 1; i >= 0; i--) {
+      if (pts[i].ele != null && Number.isFinite(pts[i].ele)) { startEle = pts[i].ele; break; }
+    }
+    if (startEle == null) {
+      for (let i = b.firstIn; i <= b.lastIn; i++) {
+        if (pts[i].ele != null && Number.isFinite(pts[i].ele)) { startEle = pts[i].ele; break; }
+      }
+    }
+    for (let i = b.lastIn + 1; i < pts.length; i++) {
+      if (pts[i].ele != null && Number.isFinite(pts[i].ele)) { endEle = pts[i].ele; break; }
+    }
+    if (endEle == null) {
+      for (let i = b.lastIn; i >= b.firstIn; i--) {
+        if (pts[i].ele != null && Number.isFinite(pts[i].ele)) { endEle = pts[i].ele; break; }
+      }
+    }
+    return { startEle, endEle, pointCount: b.lastIn - b.firstIn + 1, totalKm: b.totalKm };
+  }
+
+  function kmRangeForIndices(track, i0 = 0, i1 = null) {
+    const pts = (track && track.pts) || [];
+    if (!pts.length) return null;
+    const cumKm = buildCumKmList(track);
+    const a = Math.max(0, Math.min(pts.length - 1, Math.floor(i0) || 0));
+    const b = Math.max(a, Math.min(pts.length - 1, i1 == null ? pts.length - 1 : Math.floor(i1)));
+    return { startKm: cumKm[a], endKm: cumKm[b] };
+  }
+
+  function manualCalibrateElevation(track, opts = {}) {
+    const pts = (track && track.pts) || [];
+    if (!pts.length) return { count: 0, totalKm: 0 };
+    const cumKm = buildCumKmList(track);
+    const { startKm = 0, endKm = null, mode = 'interp', startEle = null, endEle = null, offsetM = 0 } = opts || {};
+    const b = rangeIndexBounds(cumKm, startKm, endKm);
+    if (b.firstIn < 0) return { count: 0, totalKm: b.totalKm };
+
+    let delta = 0, sEle = null, eEle = null;
+    if (mode === 'offset') {
+      delta = Number(offsetM);
+      if (!Number.isFinite(delta)) throw new Error('无效的海拔偏移值');
+    } else {
+      sEle = (startEle != null && startEle !== '' && Number.isFinite(Number(startEle))) ? Number(startEle) : null;
+      eEle = (endEle != null && endEle !== '' && Number.isFinite(Number(endEle))) ? Number(endEle) : null;
+      if (sEle == null && eEle == null) throw new Error('请输入起点或终点海拔');
+    }
+
+    const span = b.hiKm - b.loKm;
+    const updates = [];
+    for (let i = b.firstIn; i <= b.lastIn; i++) {
+      const p = pts[i];
+      let val;
+      if (mode === 'offset') {
+        if (p.ele == null || !Number.isFinite(p.ele)) continue;
+        val = p.ele + delta;
+      } else {
+        if (sEle != null && eEle == null) val = sEle;
+        else if (eEle != null && sEle == null) val = eEle;
+        else if (span <= 1e-9) val = sEle;
+        else {
+          const frac = Math.max(0, Math.min(1, (cumKm[i] - b.loKm) / span));
+          val = sEle + (eEle - sEle) * frac;
+        }
+      }
+      updates.push({ idx: i, ele: Math.round(val * 10) / 10 });
+    }
+    if (!updates.length) return { count: 0, totalKm: b.totalKm };
+
+    if (!track._origEles) {
+      track._origEles = pts.map(p => (p.ele != null && Number.isFinite(p.ele) ? p.ele : null));
+    }
+    if (!track._origCpEleMap && Array.isArray(track.cps)) {
+      track._origCpEleMap = new Map(track.cps.map(c => [c.id, (c && c.ele != null && Number.isFinite(c.ele)) ? c.ele : null]));
+    }
+    for (const u of updates) pts[u.idx].ele = u.ele;
+    track.eleCalibrated = true;
+    track.hasEle = pts.some(p => p.ele != null && Number.isFinite(p.ele));
+    if (Array.isArray(track.cps)) {
+      for (const cp of track.cps) {
+        if (cp && cp.idx != null && pts[cp.idx] && pts[cp.idx].ele != null) {
+          cp.ele = pts[cp.idx].ele;
+        }
+      }
+    }
+    const st = computeStats(track, 0, pts.length - 1);
+    return {
+      count: updates.length,
+      totalKm: b.totalKm,
+      gain: st.elevGain,
+      loss: st.elevLoss,
+      maxEle: st.maxEle,
+    };
+  }
+
+  function restoreElevation(track) {
+    if (!track || !Array.isArray(track._origEles)) return false;
+    const pts = track.pts || [];
+    for (let i = 0; i < pts.length && i < track._origEles.length; i++) {
+      pts[i].ele = track._origEles[i];
+    }
+    if (Array.isArray(track.cps) && track._origCpEleMap instanceof Map) {
+      for (const cp of track.cps) {
+        if (cp && track._origCpEleMap.has(cp.id)) {
+          cp.ele = track._origCpEleMap.get(cp.id);
+        } else if (cp && cp.idx != null && pts[cp.idx]) {
+          cp.ele = pts[cp.idx].ele ?? null;
+        }
+      }
+    }
+    delete track._origEles;
+    delete track._origCpEleMap;
+    track.eleCalibrated = false;
+    track.hasEle = pts.some(p => p.ele != null && Number.isFinite(p.ele))
+      || !!(track.summaryStats && track.summaryStats.elevGain != null);
+    return true;
   }
 
   // ---- 指标文案与单位格式化 ----
@@ -702,28 +1056,62 @@ const Sticker = (() => {
     return out;
   }
 
-  // ---- 预设版式定义（融合 Strava 全系列热门贴图风格）----
+  // ---- 预设版式定义（融合 Strava 全系列热门贴图风格，保留原 9 套 ID 向后兼容）----
   const PRESETS = [
-    { id: 'classic',   zh: 'Strava 经典竖卡', en: 'Classic Stack' },
-    { id: 'pills',     zh: '胶囊气泡',        en: 'Bubble Pills' },
-    { id: 'dotted',    zh: '点阵清单',        en: 'Dotted List' },
-    { id: 'receipt',   zh: '运动小票',        en: 'Ride Receipt' },
-    { id: 'routeOnly', zh: '纯轨迹轮廓',      en: 'Route Only' },
-    { id: 'split',     zh: '左轨右数',        en: 'Route + Stats' },
-    { id: 'bar',       zh: '底部横条',        en: 'Bottom Strip' },
-    { id: 'climb',     zh: '赛段爬坡剖面',    en: 'Climb Profile' },
-    { id: 'badge',     zh: '极简角标',        en: 'Compact Badge' },
+    { id: 'classic',     zh: 'Strava 经典竖卡', en: 'Classic Stack' },
+    { id: 'frostedCard', zh: '磨砂玻璃卡',      en: 'Frosted Card' },
+    { id: 'magazine',    zh: '杂志大字海报',    en: 'Magazine Poster' },
+    { id: 'pills',       zh: '胶囊气泡',        en: 'Bubble Pills' },
+    { id: 'dotted',      zh: '点阵清单',        en: 'Dotted List' },
+    { id: 'receipt',     zh: '运动小票',        en: 'Ride Receipt' },
+    { id: 'medal',       zh: '赛事纪念牌',      en: 'Finisher Medal' },
+    { id: 'cornerStamp', zh: '角标印章',        en: 'Corner Stamp' },
+    { id: 'routeOnly',   zh: '纯轨迹轮廓',      en: 'Route Only' },
+    { id: 'split',       zh: '左轨右数',        en: 'Route + Stats' },
+    { id: 'leftRail',    zh: '左侧数据条',      en: 'Left Data Rail' },
+    { id: 'bar',         zh: '底部横条',        en: 'Bottom Strip' },
+    { id: 'minimalDual', zh: '双行极简底栏',    en: 'Minimal Dual Bar' },
+    { id: 'stravaPro',   zh: 'Pro 宽幅条幅',    en: 'Pro Banner' },
+    { id: 'climb',       zh: '赛段爬坡剖面',    en: 'Climb Profile' },
+    { id: 'hud',         zh: 'HUD 仪表叠层',    en: 'HUD Telemetry' },
+    { id: 'badge',       zh: '极简角标',        en: 'Compact Badge' },
   ];
 
   const COLORS = [
-    { id: '#fc4c02', zh: 'Strava 橙', hex: '#fc4c02' },
-    { id: '#ffffff', zh: '极光白',    hex: '#ffffff' },
-    { id: '#06b6d4', zh: '电光青',    hex: '#06b6d4' },
-    { id: '#22c55e', zh: '荧光绿',    hex: '#22c55e' },
-    { id: '#facc15', zh: '赛道黄',    hex: '#facc15' },
-    { id: '#ec4899', zh: '品红',      hex: '#ec4899' },
-    { id: 'elev',    zh: '海拔渐变',  hex: 'linear-gradient(135deg,#22c55e,#fc4c02,#ef4444)' },
+    { id: '#fc4c02', zh: 'Strava 橙', en: 'Strava Orange', hex: '#fc4c02' },
+    { id: '#ffffff', zh: '极光白',    en: 'Pure White',    hex: '#ffffff' },
+    { id: '#06b6d4', zh: '电光青',    en: 'Electric Cyan', hex: '#06b6d4' },
+    { id: '#22c55e', zh: '荧光绿',    en: 'Neon Green',    hex: '#22c55e' },
+    { id: '#facc15', zh: '赛道黄',    en: 'Track Yellow',  hex: '#facc15' },
+    { id: '#ec4899', zh: '品红',      en: 'Magenta',       hex: '#ec4899' },
+    { id: 'elev',    zh: '海拔渐变',  en: 'Elev Gradient', hex: 'linear-gradient(135deg,#22c55e,#fc4c02,#ef4444)' },
   ];
+
+  function normalizeHexColor(val) {
+    if (typeof val !== 'string') return null;
+    let s = val.trim();
+    if (!s) return null;
+    if (s.startsWith('#')) s = s.slice(1);
+    if (/^[0-9a-fA-F]{3}$/.test(s)) {
+      s = s[0] + s[0] + s[1] + s[1] + s[2] + s[2];
+    }
+    if (!/^[0-9a-fA-F]{6}$/.test(s)) return null;
+    return '#' + s.toLowerCase();
+  }
+
+  function resolveRouteColor(raw) {
+    if (raw === 'elev') return 'elev';
+    return normalizeHexColor(raw) || '#fc4c02';
+  }
+
+  function colorLuminance(hex) {
+    const norm = normalizeHexColor(hex);
+    if (!norm) return 0.5;
+    const r = parseInt(norm.slice(1, 3), 16) / 255;
+    const g = parseInt(norm.slice(3, 5), 16) / 255;
+    const b = parseInt(norm.slice(5, 7), 16) / 255;
+    return 0.299 * r + 0.587 * g + 0.114 * b;
+  }
 
   // ---- 经纬度等距投影（按中心纬度 cos(lat) 修正，支持轨迹比例与位置微调）----
   function projectSegments(segments, box, opts = {}) {
@@ -827,19 +1215,29 @@ const Sticker = (() => {
   function drawRoute(ctx, proj, stats, cfg) {
     if (!proj || proj.empty) return;
     const lw = Number(cfg.lineWidth) || 7;
-    const routeColor = cfg.routeColor || '#fc4c02';
-    const isElev = routeColor === 'elev' && stats.minEle != null && stats.maxEle != null && stats.maxEle > stats.minEle;
+    const routeColor = resolveRouteColor(cfg.routeColor);
+    const rawMinE = stats._rawMinEle ?? stats.minEle;
+    const rawMaxE = stats._rawMaxEle ?? stats.maxEle;
+    const isElev = routeColor === 'elev' && rawMinE != null && rawMaxE != null && rawMaxE > rawMinE;
+    const strokeColor = routeColor === 'elev' ? '#fc4c02' : routeColor;
+    const lum = colorLuminance(strokeColor);
 
     ctx.save();
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     ctx.globalAlpha = cfg.routeAlpha ?? 0.96;
-    ctx.shadowColor = cfg.textTheme === 'dark' ? 'rgba(255,255,255,0.45)' : 'rgba(0,0,0,0.42)';
+    if (!isElev && lum < 0.22 && cfg.textTheme !== 'dark') {
+      ctx.shadowColor = 'rgba(255,255,255,0.42)';
+    } else if (!isElev && lum > 0.85 && cfg.textTheme === 'dark') {
+      ctx.shadowColor = 'rgba(0,0,0,0.38)';
+    } else {
+      ctx.shadowColor = cfg.textTheme === 'dark' ? 'rgba(255,255,255,0.45)' : 'rgba(0,0,0,0.42)';
+    }
     ctx.shadowBlur = Math.max(4, lw * 1.1);
     ctx.shadowOffsetY = Math.max(1, lw * 0.25);
 
     if (!isElev) {
-      ctx.strokeStyle = routeColor === 'elev' ? '#fc4c02' : routeColor;
+      ctx.strokeStyle = strokeColor;
       ctx.lineWidth = lw;
       for (const path of proj.paths) {
         if (path.length === 1) {
@@ -855,13 +1253,13 @@ const Sticker = (() => {
         ctx.stroke();
       }
     } else {
-      const span = stats.maxEle - stats.minEle;
+      const span = rawMaxE - rawMinE;
       ctx.lineWidth = lw;
       for (const path of proj.paths) {
         for (let i = 1; i < path.length; i++) {
           const a = path[i - 1], b = path[i];
-          const e = (a.ele != null && b.ele != null) ? (a.ele + b.ele) / 2 : (a.ele ?? b.ele ?? stats.minEle);
-          ctx.strokeStyle = elevColor((e - stats.minEle) / span);
+          const e = (a.ele != null && b.ele != null) ? (a.ele + b.ele) / 2 : (a.ele ?? b.ele ?? rawMinE);
+          ctx.strokeStyle = elevColor((e - rawMinE) / span);
           ctx.beginPath();
           ctx.moveTo(a.x, a.y);
           ctx.lineTo(b.x, b.y);
@@ -927,7 +1325,7 @@ const Sticker = (() => {
             const box = { x1, y1: pt.y + c.dy, x2: x1 + tw, y2: pt.y + c.dy + thPx };
             if (!overlaps(box)) { chosen = c; placedBoxes.push(box); break; }
           }
-          ctx.font = `700 14px ${fSpec.family}`;
+          setCanvasFont(ctx, fSpec, 14, { weight: '700', tracking: 0 });
           ctx.textBaseline = 'middle';
           ctx.textAlign = chosen.align;
           ctx.fillStyle = th.fg;
@@ -940,11 +1338,14 @@ const Sticker = (() => {
 
   function drawEleProfile(ctx, box, stats, cfg) {
     const prof = stats.profile || [];
-    if (prof.length < 2 || stats.minEle == null || stats.maxEle == null) return;
+    const rawMinE = stats._rawMinEle ?? stats.minEle;
+    const rawMaxE = stats._rawMaxEle ?? stats.maxEle;
+    if (prof.length < 2 || rawMinE == null || rawMaxE == null) return;
     const maxD = Math.max(0.01, prof[prof.length - 1].distKm || stats.distanceKm || 1);
-    const minE = stats.minEle;
-    const spanE = Math.max(10, stats.maxEle - minE);
-    const color = cfg.routeColor && cfg.routeColor !== 'elev' ? cfg.routeColor : '#fc4c02';
+    const minE = rawMinE;
+    const spanE = Math.max(10, rawMaxE - minE);
+    const resolved = resolveRouteColor(cfg.routeColor);
+    const color = resolved !== 'elev' ? resolved : '#fc4c02';
 
     const pts = [];
     const step = prof.length > 260 ? Math.ceil(prof.length / 260) : 1;
@@ -1031,7 +1432,7 @@ const Sticker = (() => {
         if (px - lastX >= 68 || idx === 0) {
           const dv = unitImp ? (cp.segKm * 0.621371) : cp.segKm;
           const lbl = `${cp.name.slice(0, 10)} ${dv.toFixed(1)}${unitImp ? 'mi' : 'km'}`;
-          ctx.font = `700 13px ${fSpec.family}`;
+          setCanvasFont(ctx, fSpec, 13, { weight: '700', tracking: 0 });
           ctx.textBaseline = 'top';
           ctx.textAlign = px < box.x + 70 ? 'left' : (px > box.x + box.w - 70 ? 'right' : 'center');
           ctx.fillStyle = th.fg;
@@ -1045,11 +1446,10 @@ const Sticker = (() => {
   }
 
   function hexToRgba(hex, alpha) {
-    const h = String(hex || '#fc4c02').replace('#', '');
-    if (h.length !== 6) return `rgba(252,76,2,${alpha})`;
-    const r = parseInt(h.slice(0, 2), 16);
-    const g = parseInt(h.slice(2, 4), 16);
-    const b = parseInt(h.slice(4, 6), 16);
+    const norm = normalizeHexColor(hex) || '#fc4c02';
+    const r = parseInt(norm.slice(1, 3), 16);
+    const g = parseInt(norm.slice(3, 5), 16);
+    const b = parseInt(norm.slice(5, 7), 16);
     return `rgba(${r},${g},${b},${alpha})`;
   }
 
@@ -1129,7 +1529,7 @@ const Sticker = (() => {
     ctx.textAlign = align;
     ctx.textBaseline = 'top';
     ctx.fillStyle = spec.color || th.brand;
-    ctx.font = `900 ${Math.round(targetH * 0.86)}px ${fSpec.family}`;
+    setCanvasFont(ctx, fSpec, Math.round(targetH * 0.86), { weight: fSpec.w === '300' ? '600' : '900' });
     paintText(ctx, th, label, x, y, 0, 2.5);
     const mw = typeof ctx.measureText === 'function' ? ctx.measureText(label).width : 140;
     ctx.restore();
@@ -1142,18 +1542,32 @@ const Sticker = (() => {
     const aspect = cfg.aspect || 'auto';
     let baseW = 760, baseH = 980;
     if (aspect === 'portrait') { baseW = 720; baseH = 1280; }
+    else if (aspect === 'r34') { baseW = 780; baseH = 1040; }
+    else if (aspect === 'r45') { baseW = 800; baseH = 1000; }
     else if (aspect === 'square') { baseW = 900; baseH = 900; }
     else if (aspect === 'landscape') { baseW = 1280; baseH = 720; }
     else {
-      if (preset === 'classic') { baseW = 720; baseH = 1040; }
-      else if (preset === 'pills') { baseW = 740; baseH = 940; }
-      else if (preset === 'dotted') { baseW = 780; baseH = 920; }
-      else if (preset === 'receipt') { baseW = 680; baseH = 960; }
-      else if (preset === 'routeOnly') { baseW = 860; baseH = 860; }
-      else if (preset === 'split') { baseW = 1060; baseH = 620; }
-      else if (preset === 'bar') { baseW = 1120; baseH = 680; }
-      else if (preset === 'climb') { baseW = 960; baseH = 760; }
-      else if (preset === 'badge') { baseW = 640; baseH = 520; }
+      const autoMap = {
+        classic:     [720, 1040],
+        frostedCard: [780, 960],
+        magazine:    [760, 1040],
+        pills:       [740, 940],
+        dotted:      [780, 920],
+        receipt:     [680, 960],
+        medal:       [800, 880],
+        cornerStamp: [680, 680],
+        routeOnly:   [860, 860],
+        split:       [1060, 620],
+        leftRail:    [980, 740],
+        bar:         [1120, 680],
+        minimalDual: [1080, 560],
+        stravaPro:   [1120, 440],
+        climb:       [960, 760],
+        hud:         [980, 760],
+        badge:       [640, 520],
+      };
+      const pair = autoMap[preset];
+      if (pair) { baseW = pair[0]; baseH = pair[1]; }
     }
     return { baseW, baseH, scale, width: Math.round(baseW * scale), height: Math.round(baseH * scale) };
   }
@@ -1184,7 +1598,7 @@ const Sticker = (() => {
       ctx.textAlign = 'center';
       ctx.textBaseline = 'top';
       ctx.fillStyle = th.sub;
-      ctx.font = `600 18px ${fSpec.family}`;
+      setCanvasFont(ctx, fSpec, 18, { role: 'label' });
       applyTextShadow(ctx, th, 10);
       paintText(ctx, th, titleText.slice(0, 32), W / 2, topY, W - pad * 2, 2.5);
       ctx.restore();
@@ -1195,13 +1609,24 @@ const Sticker = (() => {
       ctx.textAlign = 'center';
       ctx.textBaseline = 'top';
       ctx.fillStyle = th.sub;
-      ctx.font = `600 14px ${fSpec.family}`;
+      setCanvasFont(ctx, fSpec, 14, { role: 'label' });
       applyTextShadow(ctx, th, 10);
       paintText(ctx, th, dateStr, W / 2, topY, 0, 2);
       ctx.restore();
       topY += 20;
     }
     return topY;
+  }
+
+  function resolveAccentColor(cfg) {
+    const rc = resolveRouteColor(cfg.routeColor);
+    if (rc === 'elev' || rc === '#ffffff') return '#fc4c02';
+    if (cfg.textTheme === 'dark' && colorLuminance(rc) > 0.9) return '#fc4c02';
+    return rc;
+  }
+
+  function hasVisibleRoute(showRoute, stats) {
+    return !!showRoute && Array.isArray(stats?.segments) && stats.segments.some(s => s && s.length > 0);
   }
 
   function drawBikeGlyph(ctx, cx, cy, size, color) {
@@ -1220,6 +1645,136 @@ const Sticker = (() => {
     ctx.moveTo(10, 10); ctx.lineTo(13, 17.5);
     ctx.moveTo(15, 7); ctx.lineTo(18, 7); ctx.lineTo(16, 10);
     ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawSportGlyph(ctx, cx, cy, size, color, sport) {
+    if (sport === 'running' || sport === 'walking') {
+      const s = size / 24;
+      ctx.save();
+      ctx.translate(cx - 12 * s, cy - 12 * s);
+      ctx.scale(s, s);
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2.1;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.beginPath(); ctx.arc(14.5, 5, 2.2, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(7, 11); ctx.lineTo(11, 8.5); ctx.lineTo(14, 11); ctx.lineTo(18, 10);
+      ctx.moveTo(12.5, 10); ctx.lineTo(10.5, 15); ctx.lineTo(6.5, 19.5);
+      ctx.moveTo(11.5, 14.5); ctx.lineTo(15.5, 17); ctx.lineTo(17.5, 20.5);
+      ctx.stroke();
+      ctx.restore();
+      return;
+    }
+    if (sport === 'hiking') {
+      const s = size / 24;
+      ctx.save();
+      ctx.translate(cx - 12 * s, cy - 12 * s);
+      ctx.scale(s, s);
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2.1;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.moveTo(3, 19); ctx.lineTo(9.5, 7); ctx.lineTo(14.5, 15.5); ctx.lineTo(17.5, 11); ctx.lineTo(21, 19); ctx.closePath();
+      ctx.stroke();
+      ctx.restore();
+      return;
+    }
+    if (sport === 'swimming') {
+      const s = size / 24;
+      ctx.save();
+      ctx.translate(cx - 12 * s, cy - 12 * s);
+      ctx.scale(s, s);
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2.1;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.moveTo(3, 13); ctx.lineTo(6, 10.5); ctx.lineTo(9, 13); ctx.lineTo(12, 10.5); ctx.lineTo(15, 13); ctx.lineTo(18, 10.5); ctx.lineTo(21, 13);
+      ctx.moveTo(3, 18); ctx.lineTo(6, 15.5); ctx.lineTo(9, 18); ctx.lineTo(12, 15.5); ctx.lineTo(15, 18); ctx.lineTo(18, 15.5); ctx.lineTo(21, 18);
+      ctx.stroke();
+      ctx.restore();
+      return;
+    }
+    drawBikeGlyph(ctx, cx, cy, size, color);
+  }
+
+  function drawMetricRow(ctx, list, box, th, fSpec, opts = {}) {
+    if (!list || !list.length) return;
+    const slotW = box.w / list.length;
+    const labelPx = opts.labelPx || 15;
+    const valPx = opts.valPx || (list.length >= 5 ? 30 : 36);
+    const gapY = opts.gapY || 22;
+    const halo = opts.halo != null ? opts.halo : 3;
+    const divColor = opts.dividerColor || '';
+    const align = opts.align || 'center';
+    ctx.save();
+    ctx.textBaseline = 'top';
+    list.forEach((it, idx) => {
+      if (divColor && idx > 0) {
+        const dx = box.x + slotW * idx;
+        ctx.save();
+        ctx.strokeStyle = divColor;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(dx, box.y + 4);
+        ctx.lineTo(dx, box.y + gapY + valPx);
+        ctx.stroke();
+        ctx.restore();
+      }
+      const tx = align === 'left' ? (box.x + slotW * idx + 12) : (box.x + slotW * (idx + 0.5));
+      ctx.textAlign = align;
+      ctx.fillStyle = opts.labelColor || th.sub;
+      setCanvasFont(ctx, fSpec, labelPx, { role: 'label' });
+      paintText(ctx, th, it.label, tx, box.y, slotW - 14, halo ? 2.5 : 0);
+
+      ctx.fillStyle = opts.valColor || th.fg;
+      setCanvasFont(ctx, fSpec, valPx, { role: 'value' });
+      paintText(ctx, th, it.text, tx, box.y + gapY, slotW - 12, halo);
+    });
+    ctx.restore();
+  }
+
+  function drawMetricTileGrid(ctx, list, box, cols, th, fSpec, opts = {}) {
+    if (!list || !list.length) return;
+    const c = Math.max(1, cols);
+    const rows = Math.ceil(list.length / c);
+    const gap = opts.gap ?? 10;
+    const tileW = (box.w - gap * (c - 1)) / c;
+    const tileH = (box.h - gap * (rows - 1)) / rows;
+    const labelPx = Math.min(opts.labelPx || 14, Math.max(11, Math.round(tileH * 0.2)));
+    const valPx = Math.min(opts.valPx || 28, Math.max(18, Math.round(tileH * 0.36)));
+    const rad = opts.radius ?? 14;
+    const halo = opts.halo ?? 0;
+    ctx.save();
+    list.forEach((it, idx) => {
+      const col = idx % c;
+      const row = Math.floor(idx / c);
+      const x = box.x + col * (tileW + gap);
+      const y = box.y + row * (tileH + gap);
+      ctx.save();
+      ctx.fillStyle = opts.tileBg || 'rgba(255,255,255,0.08)';
+      ctx.strokeStyle = opts.tileBorder || 'rgba(255,255,255,0.16)';
+      ctx.lineWidth = 1.2;
+      roundRect(ctx, x, y, tileW, tileH, rad);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+
+      const innerY = y + Math.max(10, (tileH - (labelPx + valPx + 8)) / 2);
+      ctx.textAlign = opts.align || 'left';
+      ctx.textBaseline = 'top';
+      const tx = opts.align === 'center' ? x + tileW / 2 : x + 16;
+      ctx.fillStyle = opts.labelColor || th.sub;
+      setCanvasFont(ctx, fSpec, labelPx, { role: 'label' });
+      paintText(ctx, th, it.label, tx, innerY, tileW - 24, halo ? 2 : 0);
+
+      ctx.fillStyle = opts.valColor || th.fg;
+      setCanvasFont(ctx, fSpec, valPx, { role: 'value' });
+      paintText(ctx, th, it.text, tx, innerY + labelPx + 7, tileW - 24, halo);
+    });
     ctx.restore();
   }
 
@@ -1254,6 +1809,8 @@ const Sticker = (() => {
     const th = themeColors(cfg);
     const fSpec = fontSpec(cfg.font);
     const showRoute = cfg.showRoute !== false;
+    const hasRoute = hasVisibleRoute(showRoute, stats);
+    const accent = resolveAccentColor(cfg);
     const items = resolveMetricList(stats, {
       unit: cfg.unit,
       speedMode: cfg.speedMode,
@@ -1265,7 +1822,7 @@ const Sticker = (() => {
     const showDate = cfg.showDate === true;
     const dateStr = showDate ? formatDateLine(stats) : '';
 
-    if (cfg.textTheme === 'glass' && preset !== 'receipt') {
+    if (cfg.textTheme === 'glass' && preset !== 'receipt' && preset !== 'frostedCard') {
       const m = 24;
       ctx.save();
       ctx.fillStyle = th.glassBg;
@@ -1302,16 +1859,17 @@ const Sticker = (() => {
         const availH = Math.max(200, H - pad - topY - 12);
         const stepY = list.length ? Math.min(118, availH / list.length) : 100;
         let cy = topY + (availH - stepY * (list.length - 1)) / 2;
-        const valPx = list.length >= 6 ? 44 : 50;
+        const valPx = Math.min(list.length >= 6 ? 44 : 50, Math.max(24, Math.round(stepY * 0.48)));
+        const lblPx = Math.min(19, Math.max(13, Math.round(valPx * 0.4)));
 
         for (const it of list) {
           ctx.fillStyle = th.sub;
-          ctx.font = `600 19px ${fSpec.family}`;
-          paintText(ctx, th, it.label, W / 2, cy - valPx * 0.48, 0, 2.5);
+          setCanvasFont(ctx, fSpec, lblPx, { role: 'label' });
+          paintText(ctx, th, it.label, W / 2, cy - valPx * 0.5, W - pad * 2, 2.5);
 
           ctx.fillStyle = th.fg;
-          ctx.font = `${fSpec.w} ${valPx}px ${fSpec.family}`;
-          paintText(ctx, th, it.text, W / 2, cy + 12, 0, 4);
+          setCanvasFont(ctx, fSpec, valPx, { role: 'value' });
+          paintText(ctx, th, it.text, W / 2, cy + Math.max(8, Math.round(valPx * 0.24)), W - pad * 2, 4);
           cy += stepY;
         }
         ctx.restore();
@@ -1334,7 +1892,7 @@ const Sticker = (() => {
         });
       }
     } else if (preset === 'pills') {
-      // 胶囊气泡（对应 Strava IMG_6693）：描边圆角胶囊堆叠 + 可选底轨
+      // 胶囊气泡：描边圆角胶囊堆叠 + 可选底轨
       if (showRoute) {
         const routeBox = { x: pad + 24, y: pad + 24, w: W - (pad + 24) * 2, h: H - (pad + 24) * 2 };
         drawRoute(ctx, projectSegments(stats.segments, routeBox, cfg), stats, { ...cfg, routeAlpha: cfg.routeAlpha ?? 0.34 });
@@ -1342,14 +1900,14 @@ const Sticker = (() => {
       withTextTransform(ctx, W / 2, H / 2, cfg, () => {
         ctx.save();
         const bSpec = resolveBrandSpec(cfg);
-        const pillH = 52;
-        const pillGap = 12;
+        const pillH = H < 740 ? 44 : 52;
+        const pillGap = 11;
         const pillPadX = 22;
         const borderCol = th.fg;
         const pillBg = cfg.textTheme === 'dark' ? 'rgba(255,255,255,0.52)' : 'rgba(15,18,24,0.42)';
 
         const measureW = (txt, px) => {
-          ctx.font = `${fSpec.w} ${px}px ${fSpec.family}`;
+          setCanvasFont(ctx, fSpec, px, { role: 'value' });
           return typeof ctx.measureText === 'function' ? ctx.measureText(txt).width : txt.length * px * 0.6;
         };
 
@@ -1358,17 +1916,17 @@ const Sticker = (() => {
         if (bSpec.id !== 'none') headRow.push({ kind: 'brand', w: bSpec.color ? 148 : 185 });
         if (dateStr || stats.startUnix) {
           const dTxt = dateStr || formatShortDateEn(stats);
-          headRow.push({ kind: 'text', txt: dTxt, w: Math.min(240, measureW(dTxt, 20) + pillPadX * 2) });
+          headRow.push({ kind: 'text', txt: dTxt, w: Math.min(240, measureW(dTxt, 19) + pillPadX * 2) });
         }
         headRow.push({ kind: 'icon', w: 66 });
         rows.push(headRow);
-        if (titleText) rows.push([{ kind: 'text', txt: titleText.slice(0, 26), w: Math.min(W - pad * 2, measureW(titleText.slice(0, 26), 21) + pillPadX * 2) }]);
+        if (titleText) rows.push([{ kind: 'text', txt: titleText.slice(0, 26), w: Math.min(W - pad * 2, measureW(titleText.slice(0, 26), 20) + pillPadX * 2) }]);
 
         let curRow = [], curW = 0;
         const maxRowW = W - pad * 2;
         for (const it of items.slice(0, 7)) {
           const txt = `${it.label} ${it.text}`;
-          const pw = Math.min(maxRowW, Math.round(measureW(txt, 22) + pillPadX * 2));
+          const pw = Math.min(maxRowW, Math.round(measureW(txt, 21) + pillPadX * 2));
           if (curRow.length && curW + pillGap + pw > maxRowW) {
             rows.push(curRow);
             curRow = [{ kind: 'text', txt, w: pw }];
@@ -1398,10 +1956,10 @@ const Sticker = (() => {
             if (p.kind === 'brand') {
               drawBrandMark(ctx, x + p.w / 2, y + (pillH - 22) / 2, 22, 'center', cfg, th);
             } else if (p.kind === 'icon') {
-              drawBikeGlyph(ctx, x + p.w / 2, y + pillH / 2, 26, th.fg);
+              drawSportGlyph(ctx, x + p.w / 2, y + pillH / 2, 25, th.fg, track?.sport);
             } else {
               ctx.fillStyle = th.fg;
-              ctx.font = `${fSpec.w} 22px ${fSpec.family}`;
+              setCanvasFont(ctx, fSpec, H < 740 ? 19 : 22, { role: 'value' });
               ctx.textAlign = 'center';
               ctx.textBaseline = 'middle';
               ctx.fillText(p.txt, x + p.w / 2, y + pillH / 2 + 1, p.w - 24);
@@ -1415,7 +1973,8 @@ const Sticker = (() => {
       });
     } else if (preset === 'dotted') {
       const list = items.slice(0, 7);
-      const listH = list.length * 46 + 90;
+      const rowStep = H < 760 ? 38 : 46;
+      const listH = list.length * rowStep + 76;
       if (showRoute) {
         const routeBox = { x: pad + 18, y: pad + 12, w: W - (pad + 18) * 2, h: Math.max(140, H - pad * 2 - listH - 20) };
         drawRoute(ctx, projectSegments(stats.segments, routeBox, cfg), stats, cfg);
@@ -1433,23 +1992,23 @@ const Sticker = (() => {
           ctx.textAlign = 'right';
           ctx.textBaseline = 'top';
           ctx.fillStyle = th.sub;
-          ctx.font = `600 18px ${fSpec.family}`;
+          setCanvasFont(ctx, fSpec, 18, { role: 'label' });
           paintText(ctx, th, titleText.slice(0, 26), W - pad, y + 4, (W - pad * 2) * 0.55, 2.5);
         }
-        if (bSpec.id !== 'none' || titleText) y += 46;
+        if (bSpec.id !== 'none' || titleText) y += 44;
 
         for (const it of list) {
-          ctx.font = `600 22px ${fSpec.family}`;
+          setCanvasFont(ctx, fSpec, 21, { role: 'label' });
           ctx.textBaseline = 'middle';
           ctx.textAlign = 'left';
           ctx.fillStyle = th.sub;
-          paintText(ctx, th, it.label, pad, y + 18, 0, 2.5);
+          paintText(ctx, th, it.label, pad, y + 18, (W - pad * 2) * 0.45, 2.5);
           const lw = typeof ctx.measureText === 'function' ? ctx.measureText(it.label).width : it.label.length * 18;
 
-          ctx.font = `${fSpec.w} 24px ${fSpec.family}`;
+          setCanvasFont(ctx, fSpec, 24, { role: 'value' });
           ctx.textAlign = 'right';
           ctx.fillStyle = th.fg;
-          paintText(ctx, th, it.text, W - pad, y + 18, 0, 3);
+          paintText(ctx, th, it.text, W - pad, y + 18, (W - pad * 2) * 0.5, 3);
           const vw = typeof ctx.measureText === 'function' ? ctx.measureText(it.text).width : it.text.length * 14;
 
           const dStart = pad + lw + 14;
@@ -1462,19 +2021,18 @@ const Sticker = (() => {
               ctx.fill();
             }
           }
-          y += 46;
+          y += rowStep;
         }
         ctx.restore();
       });
     } else if (preset === 'receipt') {
-      const cardM = 46;
+      const cardM = H < 760 ? 28 : 46;
       const cw = W - cardM * 2;
       const tooth = 16;
       const darkPaper = cfg.textTheme === 'dark';
       const paperBg = darkPaper ? 'rgba(20,23,30,0.92)' : 'rgba(255,255,255,0.94)';
       const paperFg = darkPaper ? '#f8fafc' : '#111827';
       const paperSub = darkPaper ? 'rgba(248,250,252,0.7)' : 'rgba(17,24,39,0.62)';
-      const accent = cfg.routeColor && cfg.routeColor !== 'elev' && cfg.routeColor !== '#ffffff' ? cfg.routeColor : '#fc4c02';
 
       withTextTransform(ctx, W / 2, H / 2, cfg, () => {
         ctx.save();
@@ -1497,61 +2055,64 @@ const Sticker = (() => {
         ctx.restore();
 
         const ip = cardM + 42;
-        let y = cardM + 36;
+        let y = cardM + (H < 760 ? 24 : 36);
+        const receiptAccent = (!darkPaper && colorLuminance(accent) > 0.88) ? '#fc4c02' : accent;
         const bSpec = resolveBrandSpec(cfg);
         if (bSpec.id !== 'none') {
           const markCfg = bSpec.color === '#FFFFFF' ? { ...cfg, brandStyle: 'strava-orange' } : cfg;
-          drawBrandMark(ctx, W / 2, y, 26, 'center', markCfg, { fg: paperFg, sub: paperSub, brand: accent, halo: '' });
-          y += 42;
+          drawBrandMark(ctx, W / 2, y, 25, 'center', markCfg, { fg: paperFg, sub: paperSub, brand: receiptAccent, halo: '' });
+          y += 38;
         }
-        drawBikeGlyph(ctx, W / 2, y + 18, 42, accent);
-        y += 52;
+        drawSportGlyph(ctx, W / 2, y + 16, 40, receiptAccent, track?.sport);
+        y += 46;
 
         ctx.save();
         ctx.textAlign = 'center';
         ctx.textBaseline = 'top';
         if (titleText) {
           ctx.fillStyle = paperFg;
-          ctx.font = `${fSpec.w} 24px ${fSpec.family}`;
+          setCanvasFont(ctx, fSpec, 23, { role: 'value' });
           ctx.fillText(titleText.slice(0, 24), W / 2, y, cw - 84);
-          y += 32;
+          y += 30;
         }
         if (dateStr) {
           ctx.fillStyle = paperSub;
-          ctx.font = `600 15px ${fSpec.family}`;
+          setCanvasFont(ctx, fSpec, 15, { role: 'label' });
           ctx.fillText(dateStr, W / 2, y);
-          y += 24;
+          y += 22;
         }
-        y += 10;
+        y += 8;
         ctx.strokeStyle = darkPaper ? 'rgba(255,255,255,0.2)' : 'rgba(17,24,39,0.16)';
         ctx.lineWidth = 2;
         if (typeof ctx.setLineDash === 'function') ctx.setLineDash([6, 5]);
         ctx.beginPath(); ctx.moveTo(ip, y); ctx.lineTo(W - ip, y); ctx.stroke();
         if (typeof ctx.setLineDash === 'function') ctx.setLineDash([]);
-        y += 22;
+        y += 18;
 
         const list = items.slice(0, 6);
-        const listAreaH = list.length * 46;
+        const rowStep = H < 760 ? 36 : 44;
         for (const it of list) {
           ctx.textBaseline = 'middle';
           ctx.textAlign = 'left';
           ctx.fillStyle = paperSub;
-          ctx.font = `600 20px ${fSpec.family}`;
-          ctx.fillText(it.label, ip, y + 18);
+          setCanvasFont(ctx, fSpec, 19, { role: 'label' });
+          ctx.fillText(it.label, ip, y + 16, cw * 0.44);
           ctx.textAlign = 'right';
           ctx.fillStyle = paperFg;
-          ctx.font = `${fSpec.w} 23px ${fSpec.family}`;
-          ctx.fillText(it.text, W - ip, y + 18);
-          y += 46;
+          setCanvasFont(ctx, fSpec, 22, { role: 'value' });
+          ctx.fillText(it.text, W - ip, y + 16, cw * 0.5);
+          y += rowStep;
         }
 
         if (showRoute) {
-          const rH = (H - cardM - tooth - 26) - (cardM + 190 + listAreaH);
-          if (rH >= 90) {
-            const routeBox = { x: ip + 10, y: y + 12, w: cw - 104, h: Math.max(80, H - cardM - tooth - 26 - (y + 12)) };
+          const rH = (H - cardM - tooth - 22) - (y + 10);
+          if (rH >= 85) {
+            const routeBox = { x: ip + 10, y: y + 10, w: cw - 104, h: rH };
+            const resolvedRc = resolveRouteColor(cfg.routeColor);
+            const receiptRouteColor = (!darkPaper && resolvedRc !== 'elev' && colorLuminance(resolvedRc) > 0.88) ? '#fc4c02' : resolvedRc;
             drawRoute(ctx, projectSegments(stats.segments, routeBox, cfg), stats, {
               ...cfg,
-              routeColor: cfg.routeColor === '#ffffff' ? '#fc4c02' : cfg.routeColor,
+              routeColor: receiptRouteColor,
               lineWidth: Math.min(6, Number(cfg.lineWidth) || 5),
               textTheme: darkPaper ? 'light' : 'dark',
             });
@@ -1560,70 +2121,119 @@ const Sticker = (() => {
         ctx.restore();
       });
     } else if (preset === 'split') {
-      const leftW = Math.round((W - pad * 2) * 0.54);
-      if (showRoute) {
-        const routeBox = { x: pad, y: pad + 16, w: leftW - 24, h: H - pad * 2 - 32 };
-        drawRoute(ctx, projectSegments(stats.segments, routeBox, cfg), stats, cfg);
-      }
-
-      const rx = showRoute ? (pad + leftW + 18) : pad;
-      const rw = W - pad - rx;
-      withTextTransform(ctx, rx + rw / 2, H / 2, cfg, () => {
-        ctx.save();
-        ctx.textAlign = 'left';
-        ctx.textBaseline = 'top';
-        applyTextShadow(ctx, th, 12);
-
-        let y = pad + 8;
-        if (resolveBrandSpec(cfg).id !== 'none') {
-          drawBrandMark(ctx, rx, y, 24, 'left', cfg, th);
-          y += 32;
+      const portrait = W < H * 0.85;
+      if (portrait) {
+        const topRouteH = showRoute ? Math.round((H - pad * 2) * 0.44) : 0;
+        if (showRoute) {
+          drawRoute(ctx, projectSegments(stats.segments, { x: pad, y: pad, w: W - pad * 2, h: topRouteH }, cfg), stats, cfg);
         }
-        if (titleText) {
-          ctx.fillStyle = th.fg;
-          ctx.font = `700 24px ${fSpec.family}`;
-          paintText(ctx, th, titleText.slice(0, 26), rx, y, rw, 2.5);
-          y += 30;
-        }
-        if (dateStr) {
-          ctx.fillStyle = th.sub;
-          ctx.font = `600 14px ${fSpec.family}`;
-          paintText(ctx, th, dateStr, rx, y, 0, 2);
-          y += 22;
-        }
-        y += 12;
-
-        const list = items.slice(0, 6);
-        const cols = list.length > 4 ? 2 : 1;
-        const rows = Math.ceil(list.length / cols);
-        const rowH = Math.min(92, Math.max(66, (H - pad - y) / Math.max(1, rows)));
-        const colW = cols === 2 ? (rw - 16) / 2 : rw;
-
-        list.forEach((it, idx) => {
-          const c = cols === 2 ? idx % 2 : 0;
-          const r = cols === 2 ? Math.floor(idx / 2) : idx;
-          const x = rx + c * (colW + 16);
-          const yy = y + r * rowH;
-          ctx.fillStyle = th.sub;
-          ctx.font = `600 16px ${fSpec.family}`;
-          paintText(ctx, th, it.label, x, yy, 0, 2.5);
-
-          ctx.fillStyle = th.fg;
-          ctx.font = `${fSpec.w} ${cols === 2 ? 32 : 38}px ${fSpec.family}`;
-          paintText(ctx, th, it.text, x, yy + 22, colW, 3);
+        const sy = showRoute ? (pad + topRouteH + 18) : pad;
+        withTextTransform(ctx, W / 2, sy + (H - pad - sy) / 2, cfg, () => {
+          ctx.save();
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'top';
+          applyTextShadow(ctx, th, 12);
+          let y = sy;
+          if (resolveBrandSpec(cfg).id !== 'none') { drawBrandMark(ctx, pad, y, 24, 'left', cfg, th); y += 32; }
+          if (titleText) {
+            ctx.fillStyle = th.fg;
+            setCanvasFont(ctx, fSpec, 24, { role: 'value' });
+            paintText(ctx, th, titleText.slice(0, 26), pad, y, W - pad * 2, 2.5);
+            y += 30;
+          }
+          if (dateStr) {
+            ctx.fillStyle = th.sub;
+            setCanvasFont(ctx, fSpec, 14, { role: 'label' });
+            paintText(ctx, th, dateStr, pad, y, 0, 2);
+            y += 22;
+          }
+          y += 10;
+          const list = items.slice(0, 6);
+          const cols = list.length > 2 ? 2 : 1;
+          const rows = Math.ceil(list.length / cols);
+          const rowH = Math.min(96, Math.max(64, (H - pad - y) / Math.max(1, rows)));
+          const colW = cols === 2 ? (W - pad * 2 - 18) / 2 : (W - pad * 2);
+          list.forEach((it, idx) => {
+            const c = cols === 2 ? idx % 2 : 0;
+            const r = cols === 2 ? Math.floor(idx / 2) : idx;
+            const x = pad + c * (colW + 18);
+            const yy = y + r * rowH;
+            ctx.fillStyle = th.sub;
+            setCanvasFont(ctx, fSpec, 16, { role: 'label' });
+            paintText(ctx, th, it.label, x, yy, colW, 2.5);
+            ctx.fillStyle = th.fg;
+            setCanvasFont(ctx, fSpec, 34, { role: 'value' });
+            paintText(ctx, th, it.text, x, yy + 22, colW, 3);
+          });
+          ctx.restore();
         });
-        ctx.restore();
-      });
+      } else {
+        const leftW = Math.round((W - pad * 2) * 0.54);
+        if (showRoute) {
+          const routeBox = { x: pad, y: pad + 16, w: leftW - 24, h: H - pad * 2 - 32 };
+          drawRoute(ctx, projectSegments(stats.segments, routeBox, cfg), stats, cfg);
+        }
+
+        const rx = showRoute ? (pad + leftW + 18) : pad;
+        const rw = W - pad - rx;
+        withTextTransform(ctx, rx + rw / 2, H / 2, cfg, () => {
+          ctx.save();
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'top';
+          applyTextShadow(ctx, th, 12);
+
+          let y = pad + 8;
+          if (resolveBrandSpec(cfg).id !== 'none') {
+            drawBrandMark(ctx, rx, y, 24, 'left', cfg, th);
+            y += 32;
+          }
+          if (titleText) {
+            ctx.fillStyle = th.fg;
+            setCanvasFont(ctx, fSpec, 24, { role: 'value' });
+            paintText(ctx, th, titleText.slice(0, 26), rx, y, rw, 2.5);
+            y += 30;
+          }
+          if (dateStr) {
+            ctx.fillStyle = th.sub;
+            setCanvasFont(ctx, fSpec, 14, { role: 'label' });
+            paintText(ctx, th, dateStr, rx, y, 0, 2);
+            y += 22;
+          }
+          y += 12;
+
+          const list = items.slice(0, 6);
+          const cols = list.length > 4 ? 2 : 1;
+          const rows = Math.ceil(list.length / cols);
+          const rowH = Math.min(92, Math.max(66, (H - pad - y) / Math.max(1, rows)));
+          const colW = cols === 2 ? (rw - 16) / 2 : rw;
+
+          list.forEach((it, idx) => {
+            const c = cols === 2 ? idx % 2 : 0;
+            const r = cols === 2 ? Math.floor(idx / 2) : idx;
+            const x = rx + c * (colW + 16);
+            const yy = y + r * rowH;
+            ctx.fillStyle = th.sub;
+            setCanvasFont(ctx, fSpec, 16, { role: 'label' });
+            paintText(ctx, th, it.label, x, yy, colW, 2.5);
+
+            ctx.fillStyle = th.fg;
+            setCanvasFont(ctx, fSpec, cols === 2 ? 32 : 38, { role: 'value' });
+            paintText(ctx, th, it.text, x, yy + 22, colW, 3);
+          });
+          ctx.restore();
+        });
+      }
     } else if (preset === 'bar') {
-      const barH = 148;
+      const list = items.slice(0, 6);
+      const wrap2Rows = W < 780 && list.length > 3;
+      const barH = wrap2Rows ? 210 : 148;
       const headerH = (resolveBrandSpec(cfg).id !== 'none' || titleText) ? 62 : 12;
       if (showRoute) {
         const routeBox = { x: pad + 20, y: pad + headerH, w: W - (pad + 20) * 2, h: Math.max(120, H - pad * 2 - headerH - barH - 16) };
         drawRoute(ctx, projectSegments(stats.segments, routeBox, cfg), stats, cfg);
       }
 
-      const list = items.slice(0, 6);
-      const y0 = showRoute ? (H - pad - barH + 22) : ((H - 72) / 2);
+      const y0 = showRoute ? (H - pad - barH + 20) : ((H - (wrap2Rows ? 150 : 72)) / 2);
       withTextTransform(ctx, W / 2, H / 2, cfg, () => {
         ctx.save();
         applyTextShadow(ctx, th, 12);
@@ -1634,12 +2244,12 @@ const Sticker = (() => {
           const hx = pad;
           if (titleText) {
             ctx.fillStyle = th.fg;
-            ctx.font = `800 24px ${fSpec.family}`;
+            setCanvasFont(ctx, fSpec, 24, { role: 'value' });
             paintText(ctx, th, titleText.slice(0, 34), hx, pad, W - pad * 2 - 180, 2.5);
           }
           if (dateStr) {
             ctx.fillStyle = th.sub;
-            ctx.font = `600 14px ${fSpec.family}`;
+            setCanvasFont(ctx, fSpec, 14, { role: 'label' });
             paintText(ctx, th, dateStr, hx, pad + (titleText ? 30 : 0), 0, 2);
           }
           if (resolveBrandSpec(cfg).id !== 'none') {
@@ -1648,26 +2258,21 @@ const Sticker = (() => {
         }
 
         if (list.length) {
-          const slotW = (W - pad * 2) / list.length;
-          ctx.textAlign = 'center';
-          list.forEach((it, idx) => {
-            const cx = pad + slotW * (idx + 0.5);
-            ctx.fillStyle = th.sub;
-            ctx.font = `600 16px ${fSpec.family}`;
-            paintText(ctx, th, it.label, cx, y0, slotW - 10, 2.5);
-
-            ctx.fillStyle = th.fg;
-            ctx.font = `${fSpec.w} ${list.length >= 5 ? 32 : 38}px ${fSpec.family}`;
-            paintText(ctx, th, it.text, cx, y0 + 26, slotW - 8, 3);
-          });
+          if (wrap2Rows) {
+            const half = Math.ceil(list.length / 2);
+            drawMetricRow(ctx, list.slice(0, half), { x: pad, y: y0, w: W - pad * 2 }, th, fSpec, { labelPx: 15, valPx: 32, gapY: 22 });
+            drawMetricRow(ctx, list.slice(half), { x: pad, y: y0 + 86, w: W - pad * 2 }, th, fSpec, { labelPx: 15, valPx: 32, gapY: 22 });
+          } else {
+            drawMetricRow(ctx, list, { x: pad, y: y0, w: W - pad * 2 }, th, fSpec, { labelPx: 16, valPx: list.length >= 5 ? 32 : 38, gapY: 26 });
+          }
         }
         ctx.restore();
       });
     } else if (preset === 'climb') {
       const topBar = 68;
-      const eleH = stats.profile && stats.profile.length >= 2 ? 156 : 0;
+      const eleH = stats.profile && stats.profile.length >= 2 ? (H < 720 ? 130 : 156) : 0;
       const footH = 112;
-      const routeH = showRoute ? Math.max(160, H - pad * 2 - topBar - eleH - footH - 20) : 0;
+      const routeH = showRoute ? Math.max(140, H - pad * 2 - topBar - eleH - footH - 20) : 0;
       if (showRoute) {
         const routeBox = { x: pad + 16, y: pad + topBar, w: W - (pad + 16) * 2, h: routeH };
         drawRoute(ctx, projectSegments(stats.segments, routeBox, cfg), stats, cfg);
@@ -1686,35 +2291,756 @@ const Sticker = (() => {
         ctx.textBaseline = 'top';
         ctx.textAlign = 'left';
         ctx.fillStyle = th.fg;
-        ctx.font = `800 26px ${fSpec.family}`;
+        setCanvasFont(ctx, fSpec, 26, { role: 'value' });
         paintText(ctx, th, titleText || 'SEGMENT', pad, pad, W - pad * 2 - 180, 2.5);
         if (dateStr) {
           ctx.fillStyle = th.sub;
-          ctx.font = `600 14px ${fSpec.family}`;
+          setCanvasFont(ctx, fSpec, 14, { role: 'label' });
           paintText(ctx, th, dateStr, pad, pad + 32, 0, 2);
         }
         if (resolveBrandSpec(cfg).id !== 'none') {
           drawBrandMark(ctx, W - pad, pad + 2, 22, 'right', cfg, th);
         }
-
         if (list.length) {
-          const y0 = H - pad - footH + 16;
-          const slotW = (W - pad * 2) / list.length;
-          ctx.textAlign = 'center';
-          list.forEach((it, idx) => {
-            const cx = pad + slotW * (idx + 0.5);
-            ctx.fillStyle = th.sub;
-            ctx.font = `600 15px ${fSpec.family}`;
-            paintText(ctx, th, it.label, cx, y0, slotW - 10, 2.5);
-
-            ctx.fillStyle = th.fg;
-            ctx.font = `${fSpec.w} ${list.length >= 5 ? 30 : 35}px ${fSpec.family}`;
-            paintText(ctx, th, it.text, cx, y0 + 24, slotW - 8, 3);
+          drawMetricRow(ctx, list, { x: pad, y: H - pad - footH + 16, w: W - pad * 2 }, th, fSpec, {
+            labelPx: 15,
+            valPx: list.length >= 5 ? 30 : 35,
+            gapY: 24,
           });
         }
         ctx.restore();
       });
+    } else if (preset === 'frostedCard') {
+      // 磨砂玻璃卡：独立毛玻璃容器 + 主里程大数 + 2/3 列半透数据磁贴
+      const m = 28;
+      const cw = W - m * 2, ch = H - m * 2;
+      const ip = m + 32;
+      const darkCard = cfg.textTheme !== 'dark';
+      const cardAccent = ((darkCard && colorLuminance(accent) < 0.18) || (!darkCard && colorLuminance(accent) > 0.88)) ? '#fc4c02' : accent;
+      const cardBg = cfg.textTheme === 'dark'
+        ? 'rgba(250,251,254,0.88)'
+        : (cfg.textTheme === 'glass' ? 'rgba(18,22,32,0.58)' : 'rgba(14,17,24,0.74)');
+      const cardBorder = cfg.textTheme === 'dark' ? 'rgba(17,24,39,0.12)' : 'rgba(255,255,255,0.22)';
+      const cardTh = {
+        fg: darkCard ? '#ffffff' : '#111827',
+        sub: darkCard ? 'rgba(255,255,255,0.72)' : 'rgba(17,24,39,0.62)',
+        brand: cardAccent,
+        shadow: darkCard ? 'rgba(0,0,0,0.45)' : 'rgba(255,255,255,0.5)',
+        halo: '',
+      };
+      const tileBg = darkCard ? 'rgba(255,255,255,0.08)' : 'rgba(17,24,39,0.05)';
+      const tileBorder = darkCard ? 'rgba(255,255,255,0.14)' : 'rgba(17,24,39,0.10)';
+
+      ctx.save();
+      ctx.shadowColor = 'rgba(0,0,0,0.34)';
+      ctx.shadowBlur = 28;
+      ctx.shadowOffsetY = 10;
+      ctx.fillStyle = cardBg;
+      ctx.strokeStyle = cfg.textTheme === 'glass' ? hexToRgba(cardAccent, 0.45) : cardBorder;
+      ctx.lineWidth = 1.6;
+      roundRect(ctx, m, m, cw, ch, 28);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+
+      const hero = items[0] || null;
+      const rest = items.slice(1, 7);
+      const isWide = W > H * 1.15;
+
+      let y = m + 28;
+      const bSpec = resolveBrandSpec(cfg);
+      if (bSpec.id !== 'none') {
+        const markCfg = (bSpec.color === '#FFFFFF' && !darkCard) ? { ...cfg, brandStyle: 'strava-orange' } : cfg;
+        drawBrandMark(ctx, ip, y, 22, 'left', markCfg, cardTh);
+      }
+      drawSportGlyph(ctx, W - ip - 14, y + 11, 24, cardAccent, track?.sport);
+      if (dateStr) {
+        ctx.save();
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'top';
+        ctx.fillStyle = cardTh.sub;
+        setCanvasFont(ctx, fSpec, 13, { role: 'label' });
+        ctx.fillText(dateStr, W - ip - 38, y + 4);
+        ctx.restore();
+      }
+      y += 34;
+      if (titleText) {
+        ctx.save();
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        ctx.fillStyle = cardTh.fg;
+        setCanvasFont(ctx, fSpec, 22, { role: 'value' });
+        ctx.fillText(titleText.slice(0, 32), ip, y, cw - 64);
+        ctx.restore();
+        y += 32;
+      }
+
+      if (isWide) {
+        const leftW = Math.round((cw - 64) * 0.46);
+        const rx = ip + leftW + 24;
+        const rw = W - ip - rx;
+        const bodyH = H - m - 28 - y;
+        const heroH = hero ? 92 : 0;
+        if (hasRoute) {
+          const rBox = { x: ip, y: y + 6, w: leftW, h: Math.max(120, bodyH - heroH - 14) };
+          ctx.save();
+          ctx.fillStyle = tileBg;
+          roundRect(ctx, rBox.x, rBox.y, rBox.w, rBox.h, 18);
+          ctx.fill();
+          ctx.restore();
+          drawRoute(ctx, projectSegments(stats.segments, { x: rBox.x + 14, y: rBox.y + 14, w: rBox.w - 28, h: rBox.h - 28 }, cfg), stats, {
+            ...cfg,
+            textTheme: darkCard ? 'light' : 'dark',
+          });
+        }
+        withTextTransform(ctx, W / 2, H / 2, cfg, () => {
+          if (hero) {
+            const hy = hasRoute ? (H - m - 24 - heroH) : (y + 20);
+            ctx.save();
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'top';
+            ctx.fillStyle = cardAccent;
+            setCanvasFont(ctx, fSpec, 14, { role: 'label' });
+            ctx.fillText(hero.label, ip, hy);
+            ctx.fillStyle = cardTh.fg;
+            setCanvasFont(ctx, fSpec, 48, { role: 'value' });
+            ctx.fillText(hero.text, ip, hy + 20, leftW);
+            ctx.restore();
+          }
+          if (rest.length) {
+            const cols = rest.length <= 2 ? 1 : 2;
+            drawMetricTileGrid(ctx, rest, { x: rx, y: y + 6, w: rw, h: bodyH - 8 }, cols, cardTh, fSpec, {
+              tileBg, tileBorder, labelColor: cardTh.sub, valColor: cardTh.fg,
+            });
+          }
+        });
+      } else {
+        const cols = rest.length <= 2 ? Math.max(1, rest.length) : (rest.length === 4 ? 2 : 3);
+        const rows = Math.ceil(rest.length / cols);
+        const gridH = rest.length ? (rows * (rows >= 2 ? 86 : 96) + (rows - 1) * 10) : 0;
+        const heroH = hero ? 84 : 0;
+        const availForRoute = H - m - 28 - y - heroH - gridH - 18;
+        if (hasRoute && availForRoute >= 110) {
+          const rBox = { x: ip, y: y + 4, w: cw - 64, h: availForRoute };
+          ctx.save();
+          ctx.fillStyle = tileBg;
+          roundRect(ctx, rBox.x, rBox.y, rBox.w, rBox.h, 18);
+          ctx.fill();
+          ctx.restore();
+          drawRoute(ctx, projectSegments(stats.segments, { x: rBox.x + 16, y: rBox.y + 16, w: rBox.w - 32, h: rBox.h - 32 }, cfg), stats, {
+            ...cfg,
+            textTheme: darkCard ? 'light' : 'dark',
+          });
+          y += availForRoute + 16;
+        }
+        withTextTransform(ctx, W / 2, H / 2, cfg, () => {
+          let ty = y;
+          if (!hasRoute && availForRoute > 40) ty += Math.round(availForRoute * 0.25);
+          if (hero) {
+            ctx.save();
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'top';
+            ctx.fillStyle = cardAccent;
+            setCanvasFont(ctx, fSpec, 15, { role: 'label' });
+            ctx.fillText(hero.label, ip, ty);
+            ctx.fillStyle = cardTh.fg;
+            setCanvasFont(ctx, fSpec, 52, { role: 'value' });
+            ctx.fillText(hero.text, ip, ty + 20, cw - 64);
+            ctx.restore();
+            ty += heroH;
+          }
+          if (rest.length) {
+            drawMetricTileGrid(ctx, rest, { x: ip, y: ty, w: cw - 64, h: gridH }, cols, cardTh, fSpec, {
+              tileBg, tileBorder, labelColor: cardTh.sub, valColor: cardTh.fg,
+            });
+          }
+        });
+      }
+    } else if (preset === 'magazine') {
+      // 杂志大字海报：特大主指标 + 细分割线 + 优雅底部多栏
+      const hero = items[0] || null;
+      const rest = items.slice(1, 5);
+      const footH = rest.length ? 86 : 0;
+      const isWide = W > H * 1.25;
+      let topY = pad;
+      const bSpec = resolveBrandSpec(cfg);
+      if (bSpec.id !== 'none' || dateStr || stats.startUnix) {
+        if (bSpec.id !== 'none') drawBrandMark(ctx, pad, topY, 22, 'left', cfg, th);
+        const dTxt = dateStr || formatShortDateEn(stats);
+        if (dTxt) {
+          ctx.save();
+          ctx.textAlign = 'right';
+          ctx.textBaseline = 'top';
+          ctx.fillStyle = th.sub;
+          setCanvasFont(ctx, fSpec, 14, { role: 'label' });
+          applyTextShadow(ctx, th, 8);
+          paintText(ctx, th, dTxt, W - pad, topY + 4, (W - pad * 2) * 0.48, 2);
+          ctx.restore();
+        }
+        topY += 34;
+      }
+      ctx.save();
+      ctx.strokeStyle = th.sub;
+      ctx.globalAlpha = 0.45;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(pad, topY); ctx.lineTo(W - pad, topY); ctx.stroke();
+      ctx.restore();
+      topY += 16;
+
+      if (titleText) {
+        ctx.save();
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        ctx.fillStyle = th.fg;
+        setCanvasFont(ctx, fSpec, 24, { role: 'value' });
+        applyTextShadow(ctx, th, 10);
+        paintText(ctx, th, titleText.slice(0, 32), pad, topY, W - pad * 2, 2.5);
+        ctx.restore();
+        topY += 36;
+      }
+
+      if (isWide) {
+        const leftW = Math.round((W - pad * 2) * 0.48);
+        if (hasRoute) {
+          const rBox = { x: pad + leftW + 24, y: topY, w: W - pad * 2 - leftW - 24, h: Math.max(120, H - pad - topY - footH - 22) };
+          drawRoute(ctx, projectSegments(stats.segments, rBox, cfg), stats, cfg);
+        }
+        withTextTransform(ctx, W / 2, H / 2, cfg, () => {
+          if (hero) {
+            ctx.save();
+            applyTextShadow(ctx, th, 14);
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'top';
+            ctx.fillStyle = accent;
+            setCanvasFont(ctx, fSpec, 16, { role: 'label' });
+            paintText(ctx, th, hero.label, pad, topY + 12, leftW, 2);
+            const bigPx = Math.min(104, Math.round(H * 0.16));
+            ctx.fillStyle = th.fg;
+            setCanvasFont(ctx, fSpec, bigPx, { role: 'value' });
+            paintText(ctx, th, hero.value, pad, topY + 34, leftW - 60, 4);
+            if (hero.unit) {
+              ctx.fillStyle = th.sub;
+              setCanvasFont(ctx, fSpec, 24, { role: 'label' });
+              paintText(ctx, th, hero.unit, pad, topY + 34 + bigPx + 4, leftW, 2.5);
+            }
+            ctx.restore();
+          }
+          if (rest.length) {
+            const fy = H - pad - footH;
+            ctx.save();
+            ctx.strokeStyle = th.sub;
+            ctx.globalAlpha = 0.45;
+            ctx.lineWidth = 1.5;
+            ctx.beginPath(); ctx.moveTo(pad, fy - 14); ctx.lineTo(W - pad, fy - 14); ctx.stroke();
+            ctx.restore();
+            drawMetricRow(ctx, rest, { x: pad, y: fy, w: W - pad * 2 }, th, fSpec, {
+              labelPx: 14, valPx: 30, gapY: 22,
+              dividerColor: cfg.textTheme === 'dark' ? 'rgba(17,24,39,0.2)' : 'rgba(255,255,255,0.22)',
+            });
+          }
+        });
+      } else {
+        const bigPx = Math.min(112, Math.max(66, Math.round(Math.min(W * 0.16, H * 0.12))));
+        const heroBlockH = hero ? (bigPx + 58) : 0;
+        const routeAvail = H - pad - topY - heroBlockH - footH - 28;
+        if (hasRoute && routeAvail >= 120) {
+          drawRoute(ctx, projectSegments(stats.segments, { x: pad + 18, y: topY + heroBlockH + 8, w: W - (pad + 18) * 2, h: routeAvail }, cfg), stats, cfg);
+        }
+        withTextTransform(ctx, W / 2, H / 2, cfg, () => {
+          if (hero) {
+            const hy = hasRoute ? topY : (topY + Math.max(0, routeAvail * 0.35));
+            ctx.save();
+            applyTextShadow(ctx, th, 14);
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'top';
+            ctx.fillStyle = accent;
+            setCanvasFont(ctx, fSpec, 16, { role: 'label' });
+            paintText(ctx, th, hero.label, W / 2, hy, W - pad * 2, 2);
+            ctx.fillStyle = th.fg;
+            setCanvasFont(ctx, fSpec, bigPx, { role: 'value' });
+            const heroStr = hero.unit ? `${hero.value} ${hero.unit}` : hero.text;
+            paintText(ctx, th, heroStr, W / 2, hy + 24, W - pad * 2, 4.5);
+            ctx.restore();
+          }
+          if (rest.length) {
+            const fy = H - pad - footH;
+            ctx.save();
+            ctx.strokeStyle = th.sub;
+            ctx.globalAlpha = 0.45;
+            ctx.lineWidth = 1.5;
+            ctx.beginPath(); ctx.moveTo(pad, fy - 14); ctx.lineTo(W - pad, fy - 14); ctx.stroke();
+            ctx.restore();
+            drawMetricRow(ctx, rest, { x: pad, y: fy, w: W - pad * 2 }, th, fSpec, {
+              labelPx: 14, valPx: rest.length >= 4 ? 26 : 32, gapY: 22,
+              dividerColor: cfg.textTheme === 'dark' ? 'rgba(17,24,39,0.2)' : 'rgba(255,255,255,0.22)',
+            });
+          }
+        });
+      }
+    } else if (preset === 'minimalDual') {
+      // 双行极简底栏：上方纯净轨迹，底部两行极简信息带
+      const list = items.slice(0, 6);
+      const wrap2 = W < 760 && list.length > 3;
+      const footH = wrap2 ? 210 : 140;
+      if (hasRoute) {
+        drawRoute(ctx, projectSegments(stats.segments, { x: pad + 16, y: pad + 8, w: W - (pad + 16) * 2, h: Math.max(120, H - pad * 2 - footH - 18) }, cfg), stats, cfg);
+      }
+      const fy = hasRoute ? (H - pad - footH) : Math.max(pad, (H - footH) / 2);
+      withTextTransform(ctx, W / 2, fy + footH / 2, cfg, () => {
+        ctx.save();
+        applyTextShadow(ctx, th, 11);
+        ctx.textBaseline = 'top';
+        ctx.textAlign = 'left';
+        const headLeft = titleText ? titleText.slice(0, 32) : (dateStr || 'ACTIVITY');
+        ctx.fillStyle = th.fg;
+        setCanvasFont(ctx, fSpec, 22, { role: 'value' });
+        paintText(ctx, th, headLeft, pad, fy, W - pad * 2 - 180, 2.5);
+        if (titleText && dateStr) {
+          ctx.fillStyle = th.sub;
+          setCanvasFont(ctx, fSpec, 13, { role: 'label' });
+          paintText(ctx, th, dateStr, pad, fy + 26, W - pad * 2 - 180, 2);
+        }
+        if (resolveBrandSpec(cfg).id !== 'none') {
+          drawBrandMark(ctx, W - pad, fy + 2, 22, 'right', cfg, th);
+        }
+        const lineY = fy + (titleText && dateStr ? 48 : 34);
+        ctx.save();
+        ctx.strokeStyle = th.sub;
+        ctx.globalAlpha = 0.35;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.moveTo(pad, lineY); ctx.lineTo(W - pad, lineY); ctx.stroke();
+        ctx.strokeStyle = accent;
+        ctx.globalAlpha = 0.95;
+        ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(pad, lineY); ctx.lineTo(pad + 54, lineY); ctx.stroke();
+        ctx.restore();
+
+        if (list.length) {
+          const rowY = lineY + 14;
+          if (wrap2) {
+            const half = Math.ceil(list.length / 2);
+            drawMetricRow(ctx, list.slice(0, half), { x: pad, y: rowY, w: W - pad * 2 }, th, fSpec, { labelPx: 14, valPx: 30, gapY: 20 });
+            drawMetricRow(ctx, list.slice(half), { x: pad, y: rowY + 74, w: W - pad * 2 }, th, fSpec, { labelPx: 14, valPx: 30, gapY: 20 });
+          } else {
+            drawMetricRow(ctx, list, { x: pad, y: rowY, w: W - pad * 2 }, th, fSpec, { labelPx: 15, valPx: list.length >= 5 ? 30 : 34, gapY: 22 });
+          }
+        }
+        ctx.restore();
+      });
+    } else if (preset === 'leftRail') {
+      // 左侧竖排数据条：左栏半透条+色带竖排指标，右区纯享轨迹
+      const railW = hasRoute ? Math.round(Math.min(340, Math.max(220, (W - pad * 2) * 0.34))) : Math.min(480, W - pad * 2);
+      const railX = hasRoute ? pad : Math.round((W - railW) / 2);
+      if (hasRoute) {
+        const rx = pad + railW + 24;
+        drawRoute(ctx, projectSegments(stats.segments, { x: rx, y: pad + 12, w: Math.max(120, W - pad - rx), h: H - pad * 2 - 24 }, cfg), stats, cfg);
+      }
+      withTextTransform(ctx, railX + railW / 2, H / 2, cfg, () => {
+        ctx.save();
+        if (cfg.textTheme !== 'glass') {
+          ctx.fillStyle = cfg.textTheme === 'dark' ? 'rgba(255,255,255,0.52)' : 'rgba(12,14,20,0.38)';
+          roundRect(ctx, railX, pad, railW, H - pad * 2, 18);
+          ctx.fill();
+        }
+        // 左侧强调竖条
+        ctx.fillStyle = accent;
+        roundRect(ctx, railX + 10, pad + 18, 4, H - pad * 2 - 36, 2);
+        ctx.fill();
+
+        const ix = railX + 26;
+        const iw = railW - 40;
+        let y = pad + 20;
+        applyTextShadow(ctx, th, 10);
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        if (resolveBrandSpec(cfg).id !== 'none') {
+          drawBrandMark(ctx, ix, y, 20, 'left', cfg, th);
+          y += 28;
+        }
+        if (titleText) {
+          ctx.fillStyle = th.fg;
+          setCanvasFont(ctx, fSpec, 20, { role: 'value' });
+          paintText(ctx, th, titleText.slice(0, 22), ix, y, iw, 2.5);
+          y += 26;
+        }
+        if (dateStr) {
+          ctx.fillStyle = th.sub;
+          setCanvasFont(ctx, fSpec, 13, { role: 'label' });
+          paintText(ctx, th, dateStr, ix, y, iw, 2);
+          y += 20;
+        }
+        y += 10;
+        const list = items.slice(0, 6);
+        const availH = Math.max(160, H - pad - 18 - y);
+        const rowH = list.length ? availH / list.length : 80;
+        const valPx = Math.min(36, Math.max(20, Math.round(rowH * 0.44)));
+        list.forEach((it, idx) => {
+          const yy = y + idx * rowH;
+          if (idx > 0) {
+            ctx.save();
+            ctx.strokeStyle = th.sub;
+            ctx.globalAlpha = 0.22;
+            ctx.lineWidth = 1;
+            ctx.beginPath(); ctx.moveTo(ix, yy - 4); ctx.lineTo(ix + iw, yy - 4); ctx.stroke();
+            ctx.restore();
+          }
+          ctx.fillStyle = th.sub;
+          setCanvasFont(ctx, fSpec, 14, { role: 'label' });
+          paintText(ctx, th, it.label, ix, yy + 4, iw, 2);
+          ctx.fillStyle = th.fg;
+          setCanvasFont(ctx, fSpec, valPx, { role: 'value' });
+          paintText(ctx, th, it.text, ix, yy + 22, iw, 3);
+        });
+        ctx.restore();
+      });
+    } else if (preset === 'hud') {
+      // HUD 仪表叠层：四直角准星框 + 轨迹 + 集成海拔剖面与遥测格栅
+      const tick = 20;
+      ctx.save();
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 2.5;
+      const bx0 = pad, by0 = pad, bx1 = W - pad, by1 = H - pad;
+      ctx.beginPath();
+      ctx.moveTo(bx0, by0 + tick); ctx.lineTo(bx0, by0); ctx.lineTo(bx0 + tick, by0);
+      ctx.moveTo(bx1 - tick, by0); ctx.lineTo(bx1, by0); ctx.lineTo(bx1, by0 + tick);
+      ctx.moveTo(bx0, by1 - tick); ctx.lineTo(bx0, by1); ctx.lineTo(bx0 + tick, by1);
+      ctx.moveTo(bx1 - tick, by1); ctx.lineTo(bx1, by1); ctx.lineTo(bx1, by1 - tick);
+      ctx.stroke();
+      ctx.restore();
+
+      const innerP = pad + 16;
+      const topH = 44;
+      const hasEle = stats.profile && stats.profile.length >= 2;
+      const isNarrow = W < 780;
+      const hudH = isNarrow ? (hasEle ? 280 : 170) : (hasEle ? 182 : 126);
+      if (hasRoute) {
+        drawRoute(ctx, projectSegments(stats.segments, { x: innerP + 8, y: innerP + topH, w: W - (innerP + 8) * 2, h: Math.max(120, H - innerP * 2 - topH - hudH - 16) }, cfg), stats, cfg);
+      }
+
+      const list = items.slice(0, 6);
+      withTextTransform(ctx, W / 2, H / 2, cfg, () => {
+        ctx.save();
+        applyTextShadow(ctx, th, 10);
+        ctx.textBaseline = 'top';
+        ctx.textAlign = 'left';
+        ctx.fillStyle = accent;
+        ctx.beginPath(); ctx.arc(innerP + 5, innerP + 11, 4.5, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = th.fg;
+        setCanvasFont(ctx, fSpec, 20, { role: 'value' });
+        paintText(ctx, th, (titleText || 'TELEMETRY').slice(0, 28), innerP + 16, innerP, W - innerP * 2 - 200, 2.5);
+        if (dateStr) {
+          ctx.fillStyle = th.sub;
+          setCanvasFont(ctx, fSpec, 13, { role: 'label' });
+          paintText(ctx, th, dateStr, innerP + 16, innerP + 24, W - innerP * 2 - 200, 2);
+        }
+        if (resolveBrandSpec(cfg).id !== 'none') {
+          drawBrandMark(ctx, W - innerP, innerP + 1, 20, 'right', cfg, th);
+        }
+
+        const hudY = hasRoute ? (H - innerP - hudH) : Math.max(innerP + topH + 20, (H - hudH) / 2);
+        const tileBg = cfg.textTheme === 'dark' ? 'rgba(255,255,255,0.56)' : 'rgba(12,16,24,0.50)';
+        const tileBorder = cfg.textTheme === 'dark' ? 'rgba(17,24,39,0.16)' : 'rgba(255,255,255,0.18)';
+        if (hasEle && !isNarrow) {
+          const eleW = Math.round((W - innerP * 2) * 0.44);
+          ctx.save();
+          ctx.fillStyle = tileBg;
+          ctx.strokeStyle = tileBorder;
+          ctx.lineWidth = 1.2;
+          roundRect(ctx, innerP, hudY, eleW, hudH, 12);
+          ctx.fill(); ctx.stroke();
+          ctx.restore();
+          drawEleProfile(ctx, { x: innerP + 10, y: hudY + 10, w: eleW - 20, h: hudH - 20 }, stats, cfg);
+          const gx = innerP + eleW + 14;
+          const gw = W - innerP - gx;
+          drawMetricTileGrid(ctx, list, { x: gx, y: hudY, w: gw, h: hudH }, list.length <= 2 ? 1 : (list.length <= 4 ? 2 : 3), th, fSpec, {
+            tileBg, tileBorder, radius: 12, gap: 8, valPx: 26, labelPx: 13, halo: 2,
+          });
+        } else if (hasEle && isNarrow) {
+          const eleH = 110;
+          ctx.save();
+          ctx.fillStyle = tileBg;
+          ctx.strokeStyle = tileBorder;
+          ctx.lineWidth = 1.2;
+          roundRect(ctx, innerP, hudY, W - innerP * 2, eleH, 12);
+          ctx.fill(); ctx.stroke();
+          ctx.restore();
+          drawEleProfile(ctx, { x: innerP + 10, y: hudY + 8, w: W - innerP * 2 - 20, h: eleH - 16 }, stats, cfg);
+          drawMetricTileGrid(ctx, list, { x: innerP, y: hudY + eleH + 10, w: W - innerP * 2, h: hudH - eleH - 10 }, Math.min(3, Math.max(1, list.length)), th, fSpec, {
+            tileBg, tileBorder, radius: 12, gap: 8, valPx: 26, labelPx: 13, halo: 2,
+          });
+        } else {
+          drawMetricTileGrid(ctx, list, { x: innerP, y: hudY, w: W - innerP * 2, h: hudH }, Math.min(3, Math.max(1, list.length)), th, fSpec, {
+            tileBg, tileBorder, radius: 12, gap: 8, valPx: 28, labelPx: 14, halo: 2,
+          });
+        }
+        ctx.restore();
+      });
+    } else if (preset === 'medal') {
+      // 赛事纪念牌：双环徽章框住轨迹/运动图标 + 荣耀距离 + 下方分栏统计
+      const crestR = Math.round(Math.min((W - pad * 2) * 0.34, (H - pad * 2) * 0.25));
+      const cx = W / 2;
+      const topPad = resolveBrandSpec(cfg).id !== 'none' ? pad + 34 : pad + 8;
+      const cy = topPad + crestR + 8;
+
+      ctx.save();
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(cx, cy, crestR, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = th.fg;
+      ctx.globalAlpha = 0.45;
+      ctx.lineWidth = 1.5;
+      if (typeof ctx.setLineDash === 'function') ctx.setLineDash([5, 5]);
+      ctx.beginPath(); ctx.arc(cx, cy, crestR - 10, 0, Math.PI * 2); ctx.stroke();
+      if (typeof ctx.setLineDash === 'function') ctx.setLineDash([]);
+      ctx.restore();
+
+      const innerSq = Math.round((crestR - 20) * 1.32);
+      if (hasRoute) {
+        drawRoute(ctx, projectSegments(stats.segments, { x: cx - innerSq / 2, y: cy - innerSq / 2, w: innerSq, h: innerSq }, cfg), stats, cfg);
+      } else {
+        drawSportGlyph(ctx, cx, cy, Math.round(crestR * 0.65), accent, track?.sport);
+      }
+
+      const hero = items[0] || null;
+      const rest = items.slice(1, 5);
+      withTextTransform(ctx, W / 2, H / 2, cfg, () => {
+        ctx.save();
+        applyTextShadow(ctx, th, 12);
+        if (resolveBrandSpec(cfg).id !== 'none') {
+          drawBrandMark(ctx, cx, pad, 22, 'center', cfg, th);
+        }
+        let y = cy + crestR + 18;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        ctx.fillStyle = th.fg;
+        setCanvasFont(ctx, fSpec, 24, { role: 'value' });
+        paintText(ctx, th, (titleText || 'FINISHER').slice(0, 28), cx, y, W - pad * 2, 2.5);
+        y += 30;
+        if (dateStr) {
+          ctx.fillStyle = th.sub;
+          setCanvasFont(ctx, fSpec, 14, { role: 'label' });
+          paintText(ctx, th, dateStr, cx, y, W - pad * 2, 2);
+          y += 22;
+        }
+        if (hero) {
+          y += 6;
+          ctx.fillStyle = accent;
+          setCanvasFont(ctx, fSpec, 46, { role: 'value' });
+          paintText(ctx, th, hero.text, cx, y, W - pad * 2, 4);
+          y += 54;
+        }
+        if (rest.length) {
+          const rowY = Math.min(H - pad - 70, y + 10);
+          drawMetricRow(ctx, rest, { x: pad, y: rowY, w: W - pad * 2 }, th, fSpec, {
+            labelPx: 14, valPx: rest.length >= 4 ? 26 : 30, gapY: 20,
+            dividerColor: cfg.textTheme === 'dark' ? 'rgba(17,24,39,0.2)' : 'rgba(255,255,255,0.22)',
+          });
+        }
+        ctx.restore();
+      });
+    } else if (preset === 'cornerStamp') {
+      // 角标印章：紧凑高对比方块印章，适合缩放在照片角落
+      const m = pad;
+      const bw = W - m * 2, bh = H - m * 2;
+      if (hasRoute) {
+        const rSize = Math.min(bw, bh) * 0.68;
+        drawRoute(ctx, projectSegments(stats.segments, { x: W - m - rSize - 14, y: m + 56, w: rSize, h: rSize }, cfg), stats, {
+          ...cfg,
+          routeAlpha: cfg.routeAlpha ?? 0.36,
+        });
+      }
+      withTextTransform(ctx, W / 2, H / 2, cfg, () => {
+        ctx.save();
+        ctx.strokeStyle = th.fg;
+        ctx.lineWidth = 3;
+        roundRect(ctx, m, m, bw, bh, 22);
+        ctx.stroke();
+        ctx.fillStyle = accent;
+        roundRect(ctx, m + 16, m + 16, 10, 32, 5);
+        ctx.fill();
+
+        applyTextShadow(ctx, th, 11);
+        const ip = m + 36;
+        if (resolveBrandSpec(cfg).id !== 'none') {
+          drawBrandMark(ctx, ip, m + 20, 22, 'left', cfg, th);
+        }
+        drawSportGlyph(ctx, W - m - 32, m + 31, 26, accent, track?.sport);
+
+        let y = m + 68;
+        if (titleText) {
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'top';
+          ctx.fillStyle = th.sub;
+          setCanvasFont(ctx, fSpec, 18, { role: 'label' });
+          paintText(ctx, th, titleText.slice(0, 22), ip, y, bw - 56, 2);
+          y += 26;
+        }
+        if (dateStr) {
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'top';
+          ctx.fillStyle = th.sub;
+          setCanvasFont(ctx, fSpec, 13, { role: 'label' });
+          paintText(ctx, th, dateStr, ip, y, bw - 56, 2);
+          y += 22;
+        }
+
+        const hero = items[0] || null;
+        const subItems = items.slice(1, 5);
+        const subH = subItems.length > 2 ? 148 : (subItems.length ? 76 : 0);
+        if (hero) {
+          const heroY = Math.max(y + 12, (H - m - 24 - subH - 94));
+          const heroPx = Math.min(72, Math.max(44, Math.round(Math.min(bw, bh) * 0.13)));
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'top';
+          ctx.fillStyle = accent;
+          setCanvasFont(ctx, fSpec, 15, { role: 'label' });
+          paintText(ctx, th, hero.label, ip, heroY, bw - 56, 2);
+          ctx.fillStyle = th.fg;
+          setCanvasFont(ctx, fSpec, heroPx, { role: 'value' });
+          paintText(ctx, th, hero.text, ip, heroY + 20, bw - 56, 4);
+        }
+        if (subItems.length) {
+          const cols = 2;
+          const sy = H - m - 22 - subH;
+          const colW = (bw - 56 - 16) / 2;
+          subItems.forEach((it, idx) => {
+            const c = idx % cols;
+            const r = Math.floor(idx / cols);
+            const sx = ip + c * (colW + 16);
+            const yy = sy + r * 72;
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'top';
+            ctx.fillStyle = th.sub;
+            setCanvasFont(ctx, fSpec, 14, { role: 'label' });
+            paintText(ctx, th, it.label, sx, yy, colW, 2);
+            ctx.fillStyle = th.fg;
+            setCanvasFont(ctx, fSpec, 28, { role: 'value' });
+            paintText(ctx, th, it.text, sx, yy + 19, colW, 3);
+          });
+        }
+        ctx.restore();
+      });
+    } else if (preset === 'stravaPro') {
+      // Pro 宽幅条幅：左迷你轨迹 + 中主距离与标题 + 右 2x2 数据矩阵（竖图自动堆叠）
+      const hero = items[0] || null;
+      const rest = items.slice(1, 5);
+      const wide = W >= H * 1.15;
+      if (wide) {
+        const routeSq = hasRoute ? Math.min(H - pad * 2, Math.round(W * 0.24)) : 0;
+        if (hasRoute) {
+          const ry = Math.round((H - routeSq) / 2);
+          ctx.save();
+          ctx.strokeStyle = th.sub;
+          ctx.globalAlpha = 0.28;
+          ctx.lineWidth = 1.5;
+          roundRect(ctx, pad, ry, routeSq, routeSq, 16);
+          ctx.stroke();
+          ctx.restore();
+          drawRoute(ctx, projectSegments(stats.segments, { x: pad + 14, y: ry + 14, w: routeSq - 28, h: routeSq - 28 }, cfg), stats, cfg);
+        }
+        const midX = hasRoute ? (pad + routeSq + 28) : pad;
+        const rightW = rest.length ? Math.round((W - pad - midX) * 0.48) : 0;
+        const midW = Math.max(180, W - pad - midX - (rightW ? rightW + 24 : 0));
+
+        withTextTransform(ctx, W / 2, H / 2, cfg, () => {
+          ctx.save();
+          applyTextShadow(ctx, th, 12);
+          ctx.textBaseline = 'top';
+          ctx.textAlign = 'left';
+          let my = pad + 8;
+          if (resolveBrandSpec(cfg).id !== 'none') {
+            drawBrandMark(ctx, midX, my, 22, 'left', cfg, th);
+            my += 30;
+          }
+          if (titleText) {
+            ctx.fillStyle = th.fg;
+            setCanvasFont(ctx, fSpec, 22, { role: 'value' });
+            paintText(ctx, th, titleText.slice(0, 24), midX, my, midW, 2.5);
+            my += 28;
+          }
+          if (dateStr) {
+            ctx.fillStyle = th.sub;
+            setCanvasFont(ctx, fSpec, 13, { role: 'label' });
+            paintText(ctx, th, dateStr, midX, my, midW, 2);
+            my += 20;
+          }
+          if (hero) {
+            const heroY = Math.max(my + 8, H - pad - 88);
+            ctx.fillStyle = accent;
+            setCanvasFont(ctx, fSpec, 14, { role: 'label' });
+            paintText(ctx, th, hero.label, midX, heroY, midW, 2);
+            ctx.fillStyle = th.fg;
+            setCanvasFont(ctx, fSpec, 52, { role: 'value' });
+            paintText(ctx, th, hero.text, midX, heroY + 20, midW, 4);
+          }
+          if (rest.length) {
+            const rx = W - pad - rightW;
+            ctx.save();
+            ctx.strokeStyle = th.sub;
+            ctx.globalAlpha = 0.25;
+            ctx.lineWidth = 1.5;
+            ctx.beginPath(); ctx.moveTo(rx - 14, pad + 12); ctx.lineTo(rx - 14, H - pad - 12); ctx.stroke();
+            ctx.restore();
+            const cols = rest.length > 2 ? 2 : 1;
+            const rows = Math.ceil(rest.length / cols);
+            const colW = (rightW - (cols - 1) * 16) / cols;
+            const rowH = (H - pad * 2 - 16) / Math.max(1, rows);
+            rest.forEach((it, idx) => {
+              const c = idx % cols;
+              const r = Math.floor(idx / cols);
+              const x = rx + c * (colW + 16);
+              const y = pad + 12 + r * rowH + Math.max(0, (rowH - 64) / 2);
+              ctx.fillStyle = th.sub;
+              setCanvasFont(ctx, fSpec, 14, { role: 'label' });
+              paintText(ctx, th, it.label, x, y, colW, 2);
+              ctx.fillStyle = th.fg;
+              setCanvasFont(ctx, fSpec, 30, { role: 'value' });
+              paintText(ctx, th, it.text, x, y + 20, colW, 3);
+            });
+          }
+          ctx.restore();
+        });
+      } else {
+        const hasBrand = resolveBrandSpec(cfg).id !== 'none';
+        const hasTitle = !!titleText;
+        const textH = (hasBrand ? 34 : 0) + (hasTitle ? 32 : 0) + (hero ? 98 : 0) + (rest.length ? 68 : 0);
+        const avail = Math.max(200, H - pad * 2);
+        const routeH = hasRoute ? Math.max(Math.round(avail * 0.34), avail - textH - 24) : 0;
+        const totalUsed = (hasRoute ? routeH + 22 : 0) + textH;
+        const topStart = pad + Math.max(0, Math.round((avail - totalUsed) / 2));
+        if (hasRoute) {
+          drawRoute(ctx, projectSegments(stats.segments, { x: pad, y: topStart, w: W - pad * 2, h: routeH }, cfg), stats, cfg);
+        }
+        withTextTransform(ctx, W / 2, H / 2, cfg, () => {
+          ctx.save();
+          applyTextShadow(ctx, th, 12);
+          let y = hasRoute ? (topStart + routeH + 22) : topStart;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'top';
+          if (hasBrand) { drawBrandMark(ctx, W / 2, y, 24, 'center', cfg, th); y += 34; }
+          if (hasTitle) {
+            ctx.fillStyle = th.fg;
+            setCanvasFont(ctx, fSpec, 24, { role: 'value' });
+            paintText(ctx, th, titleText.slice(0, 26), W / 2, y, W - pad * 2, 2.5);
+            y += 32;
+          }
+          if (hero) {
+            ctx.fillStyle = accent;
+            setCanvasFont(ctx, fSpec, 15, { role: 'label' });
+            paintText(ctx, th, hero.label, W / 2, y + 8, W - pad * 2, 2);
+            ctx.fillStyle = th.fg;
+            setCanvasFont(ctx, fSpec, 56, { role: 'value' });
+            paintText(ctx, th, hero.text, W / 2, y + 28, W - pad * 2, 4);
+            y += 98;
+          }
+          if (rest.length) {
+            drawMetricRow(ctx, rest, { x: pad, y: Math.min(H - pad - 68, y + 12), w: W - pad * 2 }, th, fSpec, { labelPx: 14, valPx: 28, gapY: 20 });
+          }
+          ctx.restore();
+        });
+      }
     } else {
+      // badge 极简角标（及未知版式兜底）
       const topH = resolveBrandSpec(cfg).id !== 'none' ? 38 : 10;
       if (showRoute) {
         const routeBox = { x: pad + 12, y: pad + topH, w: W - (pad + 12) * 2, h: Math.max(120, H - pad * 2 - topH - 120) };
@@ -1731,18 +3057,7 @@ const Sticker = (() => {
           drawBrandMark(ctx, W / 2, pad, 22, 'center', cfg, th);
         }
         if (list.length) {
-          const slotW = (W - pad * 2) / list.length;
-          const y0 = H - pad - 90;
-          list.forEach((it, idx) => {
-            const cx = pad + slotW * (idx + 0.5);
-            ctx.fillStyle = th.sub;
-            ctx.font = `600 15px ${fSpec.family}`;
-            paintText(ctx, th, it.label, cx, y0, slotW - 8, 2.5);
-
-            ctx.fillStyle = th.fg;
-            ctx.font = `${fSpec.w} 32px ${fSpec.family}`;
-            paintText(ctx, th, it.text, cx, y0 + 22, slotW - 6, 3);
-          });
+          drawMetricRow(ctx, list, { x: pad, y: H - pad - 90, w: W - pad * 2 }, th, fSpec, { labelPx: 15, valPx: 32, gapY: 22 });
         }
         ctx.restore();
       });
@@ -1752,40 +3067,60 @@ const Sticker = (() => {
     return dim;
   }
 
-  function calcPhotoOutputSpec(photoW, photoH, photoAspect) {
+  function calcPhotoOutputSpec(photoW, photoH, photoAspect, opts = {}) {
     const pw = Math.max(1, Math.round(Number(photoW) || 1));
     const ph = Math.max(1, Math.round(Number(photoH) || 1));
-    const map = { portrait: 9 / 16, square: 1, landscape: 16 / 9 };
+    const map = { portrait: 9 / 16, r34: 3 / 4, r45: 4 / 5, square: 1, landscape: 16 / 9 };
     const targetRatio = map[photoAspect];
-    if (!targetRatio) {
-      return {
-        outW: pw,
-        outH: ph,
-        ratio: pw / ph,
-        srcX: 0,
-        srcY: 0,
-        srcW: pw,
-        srcH: ph,
-      };
-    }
-    const curRatio = pw / ph;
     let srcX = 0, srcY = 0, srcW = pw, srcH = ph;
-    if (curRatio > targetRatio) {
-      srcW = Math.max(1, Math.round(ph * targetRatio));
-      srcX = Math.max(0, Math.round((pw - srcW) / 2));
-    } else if (curRatio < targetRatio) {
-      srcH = Math.max(1, Math.round(pw / targetRatio));
-      srcY = Math.max(0, Math.round((ph - srcH) / 2));
+    if (targetRatio) {
+      const curRatio = pw / ph;
+      if (curRatio > targetRatio) {
+        srcW = Math.max(1, Math.round(ph * targetRatio));
+        srcX = Math.max(0, Math.round((pw - srcW) / 2));
+      } else if (curRatio < targetRatio) {
+        srcH = Math.max(1, Math.round(pw / targetRatio));
+        srcY = Math.max(0, Math.round((ph - srcH) / 2));
+      }
+    }
+    let outW = srcW;
+    let outH = srcH;
+    const maxPixels = Number(opts && opts.maxPixels) || 0;
+    const maxSide = Number(opts && opts.maxSide) || 0;
+    let scale = 1;
+    if (maxSide > 0 && Math.max(outW, outH) > maxSide) {
+      scale = Math.min(scale, maxSide / Math.max(outW, outH));
+    }
+    if (maxPixels > 0 && outW * outH * scale * scale > maxPixels) {
+      scale = Math.min(scale, Math.sqrt(maxPixels / (outW * outH)));
+    }
+    if (scale < 1) {
+      outW = Math.max(1, Math.round(outW * scale));
+      outH = Math.max(1, Math.round(outH * scale));
     }
     return {
-      outW: srcW,
-      outH: srcH,
-      ratio: srcW / srcH,
+      outW,
+      outH,
+      ratio: outW / outH,
       srcX,
       srcY,
       srcW,
       srcH,
+      downscaled: scale < 1,
     };
+  }
+
+  function clampRenderScale(baseW, baseH, reqScale, maxPixels = 12500000, maxSide = 4096) {
+    const bw = Math.max(1, Number(baseW) || 1);
+    const bh = Math.max(1, Number(baseH) || 1);
+    let s = Math.max(0.5, Number(reqScale) || 1);
+    if (maxSide > 0 && Math.max(bw * s, bh * s) > maxSide) {
+      s = Math.min(s, maxSide / Math.max(bw, bh));
+    }
+    if (maxPixels > 0 && bw * bh * s * s > maxPixels) {
+      s = Math.min(s, Math.sqrt(maxPixels / (bw * bh)));
+    }
+    return Math.max(0.5, Math.floor(s * 100) / 100);
   }
 
   function fitStageFrameSize(stageW, stageH, ratio) {
@@ -1825,6 +3160,58 @@ const Sticker = (() => {
     };
   }
 
+  function measureCanvasVisualCenter(canvas) {
+    const w = Number(canvas && canvas.width) || 0;
+    const h = Number(canvas && canvas.height) || 0;
+    if (w < 2 || h < 2 || typeof canvas.getContext !== 'function') return { cx: 0.5, cy: 0.5 };
+    const ctx = canvas.getContext('2d');
+    if (!ctx || typeof ctx.getImageData !== 'function') return { cx: 0.5, cy: 0.5 };
+    let data;
+    try {
+      data = ctx.getImageData(0, 0, w, h).data;
+    } catch {
+      return { cx: 0.5, cy: 0.5 };
+    }
+    const step = Math.max(1, Math.floor(Math.max(w, h) / 160));
+    let minX = w, maxX = -1, minY = h, maxY = -1;
+    for (let y = 0; y < h; y += step) {
+      const rowOff = y * w * 4;
+      for (let x = 0; x < w; x += step) {
+        if (data[rowOff + x * 4 + 3] >= 32) {
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+        }
+      }
+    }
+    if (maxX < minX || maxY < minY) return { cx: 0.5, cy: 0.5 };
+    return {
+      cx: Math.max(0.05, Math.min(0.95, (minX + maxX + step) / 2 / w)),
+      cy: Math.max(0.05, Math.min(0.95, (minY + maxY + step) / 2 / h)),
+    };
+  }
+
+  function snapDragCenter(rawX, rawY, tolX = 0, tolY = 0, bypass = false, targetX = 0, targetY = 0) {
+    const x = Number(rawX) || 0;
+    const y = Number(rawY) || 0;
+    if (bypass) {
+      return { x, y, snapX: false, snapY: false };
+    }
+    const aimX = Number.isFinite(Number(targetX)) ? Number(targetX) : 0;
+    const aimY = Number.isFinite(Number(targetY)) ? Number(targetY) : 0;
+    const tx = Math.max(0, Number(tolX) || 0);
+    const ty = Math.max(0, Number(tolY) || 0);
+    const snapX = tx > 0 && Math.abs(x - aimX) <= tx;
+    const snapY = ty > 0 && Math.abs(y - aimY) <= ty;
+    return {
+      x: snapX ? Math.round(aimX * 10) / 10 : x,
+      y: snapY ? Math.round(aimY * 10) / 10 : y,
+      snapX,
+      snapY,
+    };
+  }
+
   return {
     PRESETS,
     COLORS,
@@ -1836,6 +3223,11 @@ const Sticker = (() => {
     parseGpxTrack,
     parseDbActivity,
     computeStats,
+    elevationInfo,
+    edgeElevations,
+    kmRangeForIndices,
+    manualCalibrateElevation,
+    restoreElevation,
     formatMetric,
     resolveMetricList,
     metricLabel,
@@ -1843,9 +3235,15 @@ const Sticker = (() => {
     fmtPace,
     projectSegments,
     layoutDimensions,
+    normalizeHexColor,
+    resolveRouteColor,
+    colorLuminance,
     calcPhotoOutputSpec,
+    clampRenderScale,
     fitStageFrameSize,
     calcPhotoStickerBox,
+    measureCanvasVisualCenter,
+    snapDragCenter,
     renderCanvas,
   };
 })();

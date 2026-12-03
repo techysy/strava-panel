@@ -14,6 +14,47 @@ const StickerUI = (() => {
   let photoSize = { w: 0, h: 0 };
   let widePreview = false;
   let inspectorTab = 'style';
+  let openPicker = '';
+  let lastVisualCenter = { cx: 0.5, cy: 0.5 };
+
+  function normHex(val) {
+    if (typeof Sticker !== 'undefined' && typeof Sticker.normalizeHexColor === 'function') {
+      return Sticker.normalizeHexColor(val);
+    }
+    if (typeof val !== 'string') return null;
+    let s = val.trim().replace(/^#/, '');
+    if (/^[0-9a-fA-F]{3}$/.test(s)) s = s[0] + s[0] + s[1] + s[1] + s[2] + s[2];
+    return /^[0-9a-fA-F]{6}$/.test(s) ? ('#' + s.toLowerCase()) : null;
+  }
+
+  function resolveRc(val) {
+    if (typeof Sticker !== 'undefined' && typeof Sticker.resolveRouteColor === 'function') {
+      return Sticker.resolveRouteColor(val);
+    }
+    if (val === 'elev') return 'elev';
+    return normHex(val) || '#fc4c02';
+  }
+
+  function loadSavedCustomColor() {
+    try {
+      if (typeof localStorage !== 'undefined') {
+        const saved = localStorage.getItem('sp-stk-custom-color');
+        const norm = normHex(saved);
+        if (norm) return norm;
+      }
+    } catch {}
+    return '#38bdf8';
+  }
+
+  function saveCustomColor(hex) {
+    const norm = normHex(hex);
+    if (!norm) return;
+    try {
+      if (typeof localStorage !== 'undefined') localStorage.setItem('sp-stk-custom-color', norm);
+    } catch {}
+  }
+
+  let customColor = loadSavedCustomColor();
 
   const cfg = {
     preset: 'classic',
@@ -49,6 +90,38 @@ const StickerUI = (() => {
   };
 
   const $ = id => (typeof document !== 'undefined' ? document.getElementById(id) : null);
+
+  function isStandaloneMode() {
+    if (typeof window !== 'undefined' && window.STICKER_STANDALONE === true) return true;
+    return typeof apiGet !== 'function';
+  }
+
+  function isAppleTouchDevice() {
+    if (typeof navigator === 'undefined') return false;
+    const ua = String(navigator.userAgent || '');
+    return /iPad|iPhone|iPod/i.test(ua) || (/Macintosh/i.test(ua) && Number(navigator.maxTouchPoints || 0) > 1);
+  }
+
+  function isMobileDevice() {
+    if (typeof navigator === 'undefined') return false;
+    if (isAppleTouchDevice()) return true;
+    return /Android|Mobile|Tablet|webOS/i.test(String(navigator.userAgent || ''));
+  }
+
+  function photoMaxLimits() {
+    if (isMobileDevice()) return { maxPixels: 12000000, maxSide: 4096 };
+    return { maxPixels: 24000000, maxSide: 6144 };
+  }
+
+  function effectiveRenderScale(reqScale = cfg.scale) {
+    const raw = Number(reqScale) || 2;
+    if (!isMobileDevice()) return raw;
+    if (typeof Sticker === 'undefined' || typeof Sticker.layoutDimensions !== 'function' || typeof Sticker.clampRenderScale !== 'function') {
+      return raw;
+    }
+    const base = Sticker.layoutDimensions({ ...cfg, scale: 1 });
+    return Sticker.clampRenderScale(base.baseW, base.baseH, raw, 12000000, 4096);
+  }
 
   function tr(key, vars) {
     if (typeof t === 'function') return t(key, vars);
@@ -107,28 +180,33 @@ const StickerUI = (() => {
 
   // ---- 文件列表与导入区 ----
   function addCardHtml() {
+    const standalone = isStandaloneMode();
+    const hasSample = typeof window !== 'undefined' && typeof window.loadDemoStickerTrack === 'function';
     if (!tracks.length) {
+      const dbBtn = standalone
+        ? (hasSample ? `<button type="button" class="btn" onclick="event.stopPropagation();window.loadDemoStickerTrack()"><svg class="ic" aria-hidden="true"><use href="#i-route"/></svg>${esc(tr('stk_trySample'))}</button>` : '')
+        : `<button type="button" class="btn" onclick="event.stopPropagation();StickerUI.openDbPicker()"><svg class="ic" aria-hidden="true"><use href="#i-database"/></svg>${esc(tr('stk_fromDb'))}</button>`;
       return `<div class="fit-empty" id="stkAddCard" onclick="StickerUI.pickFiles()" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();StickerUI.pickFiles()}">
         <div class="empty-icon"><svg class="ic" aria-hidden="true"><use href="#i-image"/></svg><span><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg></span></div>
         <h3>${esc(tr('stk_emptyTitle'))}</h3>
         <p>${esc(tr('stk_emptyBody'))}</p>
         <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;pointer-events:auto">
           <span class="btn primary"><svg class="ic" aria-hidden="true"><use href="#i-upload"/></svg>${esc(tr('stk_addCard'))}</span>
-          <button type="button" class="btn" onclick="event.stopPropagation();StickerUI.openDbPicker()"><svg class="ic" aria-hidden="true"><use href="#i-database"/></svg>${esc(tr('stk_fromDb'))}</button>
+          ${dbBtn}
         </div>
         <small><svg class="ic" aria-hidden="true"><use href="#i-key"/></svg>${esc(tr('fit_localNote'))}</small>
       </div>`;
     }
-    return `<div class="fit-file fit-add" id="stkAddCard" onclick="StickerUI.pickFiles()" title="${esc(tr('stk_addSub'))}">
-      <svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg>
-      <div class="fa-t">${esc(tr('stk_addCard'))}</div>
-      <div class="fa-s">${esc(tr('stk_addSub'))}</div>
-    </div>
-    <div class="fit-file fit-add" onclick="StickerUI.openDbPicker()" title="${esc(tr('stk_fromDbSub'))}">
+    const dbCard = standalone ? '' : `<div class="fit-file fit-add" onclick="StickerUI.openDbPicker()" title="${esc(tr('stk_fromDbSub'))}">
       <svg class="ic" aria-hidden="true"><use href="#i-database"/></svg>
       <div class="fa-t">${esc(tr('stk_fromDb'))}</div>
       <div class="fa-s">${esc(tr('stk_fromDbSub'))}</div>
     </div>`;
+    return `<div class="fit-file fit-add" id="stkAddCard" onclick="StickerUI.pickFiles()" title="${esc(tr('stk_addSub'))}">
+      <svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg>
+      <div class="fa-t">${esc(tr('stk_addCard'))}</div>
+      <div class="fa-s">${esc(tr('stk_addSub'))}</div>
+    </div>${dbCard}`;
   }
 
   function renderList() {
@@ -195,6 +273,8 @@ const StickerUI = (() => {
           fullStats,
           i0: 0,
           i1: Math.max(0, track.pts.length - 1),
+          gainOverride: null,
+          maxEleOverride: null,
         };
         tracks.push(item);
         activeId = item.id;
@@ -271,6 +351,8 @@ const StickerUI = (() => {
         fullStats,
         i0: 0,
         i1: Math.max(0, track.pts.length - 1),
+        gainOverride: null,
+        maxEleOverride: null,
       };
       tracks.push(item);
       activeId = item.id;
@@ -343,7 +425,9 @@ const StickerUI = (() => {
         out.push({ latlngs: thin(seg, 450), color: '#94a3b8', weight: 2.5, opacity: 0.45 });
       }
     }
-    const selColor = cfg.routeColor === 'elev' ? '#fc4c02' : (cfg.routeColor === '#ffffff' ? '#fc4c02' : cfg.routeColor);
+    const rawColor = resolveRc(cfg.routeColor);
+    const lum = (typeof Sticker !== 'undefined' && typeof Sticker.colorLuminance === 'function') ? Sticker.colorLuminance(rawColor) : 0.5;
+    const selColor = (rawColor === 'elev' || rawColor === '#ffffff' || lum > 0.95) ? '#fc4c02' : rawColor;
     for (const seg of splitGaps(pts.slice(item.i0, item.i1 + 1))) {
       out.push({ latlngs: thin(seg, 1200), color: selColor, weight: 4.5, opacity: 0.95 });
     }
@@ -513,12 +597,158 @@ const StickerUI = (() => {
     if (!item) return;
     item.i0 = 0;
     item.i1 = Math.max(0, item.track.pts.length - 1);
+    item.gainOverride = null;
+    item.maxEleOverride = null;
     renderAll(false);
+  }
+
+  // ---- 海拔/爬升校准：轨迹插值偏移弹窗 + 快速手动覆盖 ----
+  function renderEleCalibUi(item, stats) {
+    const restoreBtn = $('stkEleRestoreBtn');
+    const hasCalib = !!(item && item.track && item.track.eleCalibrated);
+    if (restoreBtn) restoreBtn.style.display = hasCalib ? '' : 'none';
+
+    const calibBtn = $('stkEleCalibBtn');
+    const hasPts = !!(item && item.track && item.track.pts && item.track.pts.length >= 2);
+    if (calibBtn) calibBtn.style.display = hasPts ? '' : 'none';
+
+    const hasGainOvr = item && item.gainOverride != null;
+    const hasMaxOvr = item && item.maxEleOverride != null;
+    const hasOvr = !!(hasGainOvr || hasMaxOvr);
+
+    const tagEl = $('stkEleCalibTag');
+    if (tagEl) {
+      if (hasCalib && hasOvr) {
+        tagEl.textContent = tr('stk_eleTagBoth');
+        tagEl.style.display = '';
+      } else if (hasCalib) {
+        tagEl.textContent = tr('stk_eleTagTrack');
+        tagEl.style.display = '';
+      } else if (hasOvr) {
+        tagEl.textContent = tr('stk_eleTagManual');
+        tagEl.style.display = '';
+      } else {
+        tagEl.style.display = 'none';
+      }
+    }
+
+    const clearBtn = $('stkEleClearOverrideBtn');
+    if (clearBtn) clearBtn.style.display = hasOvr ? '' : 'none';
+
+    const autoStats = (hasOvr && item)
+      ? Sticker.computeStats(item.track, item.i0, item.i1)
+      : stats;
+
+    const gainInp = $('stkGainInput');
+    if (gainInp) {
+      gainInp.placeholder = (autoStats && autoStats.elevGain != null) ? String(autoStats.elevGain) : '-';
+      if (gainInp !== document.activeElement) {
+        gainInp.value = hasGainOvr ? String(item.gainOverride) : '';
+      }
+    }
+    const maxInp = $('stkMaxEleInput');
+    if (maxInp) {
+      maxInp.placeholder = (autoStats && autoStats.maxEle != null) ? String(autoStats.maxEle) : '-';
+      if (maxInp !== document.activeElement) {
+        maxInp.value = hasMaxOvr ? String(item.maxEleOverride) : '';
+      }
+    }
+  }
+
+  function setEleOverride(which, rawVal) {
+    const item = getActive();
+    if (!item) return;
+    const s = String(rawVal == null ? '' : rawVal).trim();
+    if (s === '') {
+      if (which === 'gain') item.gainOverride = null;
+      else item.maxEleOverride = null;
+      refreshStatsAndPreview(item);
+      return;
+    }
+    const n = Number(s);
+    if (!Number.isFinite(n)) return;
+    if (which === 'gain') {
+      if (n < 0) return;
+      item.gainOverride = Math.round(n);
+    } else {
+      item.maxEleOverride = Math.round(n);
+    }
+    refreshStatsAndPreview(item);
+  }
+
+  function clearEleOverrides() {
+    const item = getActive();
+    if (!item) return;
+    item.gainOverride = null;
+    item.maxEleOverride = null;
+    refreshStatsAndPreview(item);
+    notify(tr('stk_eleOverrideCleared'), true);
+  }
+
+  function openManualEle() {
+    const item = getActive();
+    if (!item || !item.track || !item.track.pts || item.track.pts.length < 2) {
+      notify(tr('stk_eleNoPts'), false);
+      return;
+    }
+    if (typeof openManualEleModal !== 'function') return;
+    const info = Sticker.elevationInfo(item.track, 500);
+    if (!info || !info.points) {
+      notify(tr('stk_eleNoPts'), false);
+      return;
+    }
+    const isCropped = item.track.pts.length > 1 && (item.i0 > 0 || item.i1 < item.track.pts.length - 1);
+    const cropRange = Sticker.kmRangeForIndices(item.track, item.i0, item.i1);
+    const initialRange = isCropped ? cropRange : null;
+    const gainTxt = info.hasEle ? (' · ↑' + Math.round(info.gain) + 'm') : '';
+
+    openManualEleModal({
+      subtitle: item.name + ' · ' + info.totalKm.toFixed(2) + ' km' + gainTxt,
+      totalKm: info.totalKm,
+      samples: info.samples,
+      initialRange,
+      cropRange,
+      getEdgeElevations: (s, e) => Sticker.edgeElevations(item.track, s, e),
+      applyLabel: tr('stk_eleApply'),
+      onApply: (params) => {
+        try {
+          const r = Sticker.manualCalibrateElevation(item.track, params);
+          if (!r || !r.count) {
+            notify(tr(params && params.mode === 'offset' ? 'fit_eleNoOffsetPts' : 'fit_eleManualNone'), false);
+            return false;
+          }
+          item.gainOverride = null;
+          item.maxEleOverride = null;
+          item.fullStats = Sticker.computeStats(item.track, 0, Math.max(0, item.track.pts.length - 1));
+          renderAll(false);
+          notify(tr('stk_eleManualDone', { n: r.count }), true);
+          return true;
+        } catch (e) {
+          notify(tr('fit_eleFail') + (e.message || e), false);
+          return false;
+        }
+      },
+    });
+  }
+
+  function restoreElevation() {
+    const item = getActive();
+    if (!item || !item.track) return;
+    const restored = Sticker.restoreElevation(item.track);
+    if (!restored) return;
+    item.gainOverride = null;
+    item.maxEleOverride = null;
+    item.fullStats = Sticker.computeStats(item.track, 0, Math.max(0, item.track.pts.length - 1));
+    renderAll(false);
+    notify(tr('stk_eleRestored'), true);
   }
 
   // ---- 实时指标汇总 + Canvas 预览刷新 ----
   function refreshStatsAndPreview(item) {
-    const st = Sticker.computeStats(item.track, item.i0, item.i1);
+    const st = Sticker.computeStats(item.track, item.i0, item.i1, {
+      elevGainOverride: item.gainOverride,
+      maxEleOverride: item.maxEleOverride,
+    });
     lastStats = st;
 
     const rangeEl = $('stkCropSummary');
@@ -527,7 +757,7 @@ const StickerUI = (() => {
         ? [tr('fit_cropRange', { a: item.i0 + 1, b: item.i1 + 1, n: item.track.pts.length }), `${st.distanceKm.toFixed(2)} km`]
         : [`${st.distanceKm.toFixed(2)} km`];
       if (st.moveTimeSec != null) parts.push(Sticker.fmtDuration(st.moveTimeSec));
-      if (st.elevGain != null) parts.push(`↑${st.elevGain}m`);
+      if (st.elevGain != null) parts.push(`↑${st.elevGain}m${st.elevGainOverridden ? '*' : ''}`);
       if (st.avgSpeedKmh != null) parts.push(`${st.avgSpeedKmh.toFixed(1)} km/h`);
       if (st.avgPower != null) parts.push(`${st.avgPower} W`);
       if (st.avgHr != null) parts.push(`${st.avgHr} bpm`);
@@ -538,6 +768,7 @@ const StickerUI = (() => {
 
     renderRangeSvg(item);
     renderMetricToggles(item, st);
+    renderEleCalibUi(item, st);
     renderCpBox(item, st);
 
     const sumEl = $('stkStyleSummary');
@@ -554,20 +785,51 @@ const StickerUI = (() => {
   function drawPreview(item, stats) {
     const canvas = $('stkCanvas');
     if (!canvas || !item || !stats) return;
+    const scale = effectiveRenderScale(cfg.scale);
     const dim = Sticker.renderCanvas(canvas, item.track, stats, {
       ...cfg,
+      scale,
       lang: langCode(),
+      routeColor: resolveRc(cfg.routeColor),
     });
+    lastVisualCenter = Sticker.measureCanvasVisualCenter(canvas);
     syncPhotoStageUi(dim);
   }
+
+  const PRESET_ICONS = {
+    classic:     '<svg viewBox="0 0 20 16" width="18" height="14" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="1" width="14" height="14" rx="2" opacity=".45"/><path d="M6 5h8M5 8.5h10M7 12h6" stroke-linecap="round"/></svg>',
+    frostedCard: '<svg viewBox="0 0 20 16" width="18" height="14" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2" y="1.5" width="16" height="13" rx="2.5"/><path d="M5 5.5c2-2 4 1 6-1s2-1 4 0" stroke-linecap="round"/><rect x="4.5" y="9" width="5" height="3.5" rx="1"/><rect x="10.5" y="9" width="5" height="3.5" rx="1"/></svg>',
+    magazine:    '<svg viewBox="0 0 20 16" width="18" height="14" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 2.5h14M5 6.5h10" stroke-linecap="round"/><path d="M5 6.5h10" stroke-width="2.6"/><path d="M3 11.5h14M6.5 11.5v3M13.5 11.5v3" stroke-linecap="round"/></svg>',
+    pills:       '<svg viewBox="0 0 20 16" width="18" height="14" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="3" y="2" width="11" height="3.5" rx="1.7"/><rect x="6" y="6.5" width="11" height="3.5" rx="1.7"/><rect x="3" y="11" width="10" height="3.5" rx="1.7"/></svg>',
+    dotted:      '<svg viewBox="0 0 20 16" width="18" height="14" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 4c3-2 6 2 12-1" stroke-linecap="round"/><path d="M3 8.5h4M13 8.5h4M3 12h5M12 12h5" stroke-linecap="round"/><circle cx="10" cy="8.5" r=".7" fill="currentColor"/><circle cx="10" cy="12" r=".7" fill="currentColor"/></svg>',
+    receipt:     '<svg viewBox="0 0 20 16" width="18" height="14" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M4 1.5h12v12l-2-1.5-2 1.5-2-1.5-2 1.5-2-1.5-2 1.5z"/><path d="M6.5 5.5h7M6.5 8.5h7" stroke-linecap="round"/></svg>',
+    medal:       '<svg viewBox="0 0 20 16" width="18" height="14" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="10" cy="6" r="4.2"/><path d="M6 12.5h8M4.5 14.5h11" stroke-linecap="round"/></svg>',
+    cornerStamp: '<svg viewBox="0 0 20 16" width="18" height="14" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="1.5" width="14" height="13" rx="2.5"/><path d="M6 4.5v3M6 10h6M6 12.5h8" stroke-linecap="round"/></svg>',
+    routeOnly:   '<svg viewBox="0 0 20 16" width="18" height="14" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 12.5C5 7 9 11 11 6.5S15 4 16.5 3.5" stroke-linecap="round"/><circle cx="4" cy="12.5" r="1.4" fill="currentColor"/><circle cx="16.5" cy="3.5" r="1.4" fill="currentColor"/></svg>',
+    split:       '<svg viewBox="0 0 20 16" width="18" height="14" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 11.5C4.5 6 7 9 9.5 4.5" stroke-linecap="round"/><path d="M12 4.5h5M12 8h5M12 11.5h5" stroke-linecap="round"/></svg>',
+    leftRail:    '<svg viewBox="0 0 20 16" width="18" height="14" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 2.5v11" stroke-width="2.2" stroke-linecap="round"/><path d="M5.5 4.5h3M5.5 8h3M5.5 11.5h3M11.5 11.5c2-5 4-2 5.5-7" stroke-linecap="round"/></svg>',
+    bar:         '<svg viewBox="0 0 20 16" width="18" height="14" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 7.5C6.5 3 10 8 16 3.5" stroke-linecap="round"/><path d="M3 12.5h3.5M8.2 12.5h3.5M13.5 12.5H17" stroke-linecap="round" stroke-width="2"/></svg>',
+    minimalDual: '<svg viewBox="0 0 20 16" width="18" height="14" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 6.5C7 3 11 6.5 16 3" stroke-linecap="round"/><path d="M3 9.5h14" opacity=".6"/><path d="M3 12.5h4M8.5 12.5h4M14 12.5h3" stroke-linecap="round"/></svg>',
+    stravaPro:   '<svg viewBox="0 0 20 16" width="18" height="14" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2" y="4" width="5" height="8" rx="1"/><path d="M9 6h3.5M9 10h4.5" stroke-linecap="round"/><path d="M15.5 6h2M15.5 10h2" stroke-linecap="round"/></svg>',
+    climb:       '<svg viewBox="0 0 20 16" width="18" height="14" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M3 5c3-2.5 7 1.5 14-2" stroke-linecap="round"/><path d="M3 11l4-3 4 1.5 6-3V11z" opacity=".8"/><path d="M3 13.5h14" stroke-linecap="round"/></svg>',
+    hud:         '<svg viewBox="0 0 20 16" width="18" height="14" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M2 5V2.5h2.5M15.5 2.5H18V5M2 11v2.5h2.5M15.5 13.5H18V11" stroke-linecap="round"/><path d="M4.5 11.5l3.5-2.5 3 1.5 4.5-3" stroke-linecap="round"/></svg>',
+    badge:       '<svg viewBox="0 0 20 16" width="18" height="14" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M5 7c2.5-3.5 6 0 10-3" stroke-linecap="round"/><path d="M4 12h3M8.5 12h3M13 12h3" stroke-linecap="round"/></svg>',
+  };
 
   function renderControls(item) {
     const lang = langCode();
     const presetsEl = $('stkPresetList');
     if (presetsEl) {
-      presetsEl.innerHTML = Sticker.PRESETS.map(p =>
-        `<button type="button" class="stk-pill${cfg.preset === p.id ? ' on' : ''}" onclick="StickerUI.setPreset('${p.id}')">${esc(lang === 'en' ? p.en : p.zh)}</button>`
-      ).join('');
+      presetsEl.innerHTML = Sticker.PRESETS.map(p => {
+        const name = lang === 'en' ? p.en : p.zh;
+        const ic = PRESET_ICONS[p.id] || PRESET_ICONS.badge;
+        return `<button type="button" class="stk-preset-opt${cfg.preset === p.id ? ' on' : ''}" onclick="StickerUI.setPreset('${p.id}')" title="${esc(name)}"><span class="stk-p-ic" aria-hidden="true">${ic}</span><span class="stk-p-name">${esc(name)}</span></button>`;
+      }).join('');
+    }
+    const presetCurEl = $('stkPresetCur');
+    if (presetCurEl) {
+      const curP = Sticker.PRESETS.find(p => p.id === cfg.preset) || Sticker.PRESETS[0];
+      presetCurEl.textContent = `${lang === 'en' ? curP.en : curP.zh} · ${Sticker.PRESETS.length}${lang === 'en' ? '' : ' 款'}`;
     }
     const brandEl = $('stkBrandList');
     if (brandEl) {
@@ -577,16 +839,28 @@ const StickerUI = (() => {
     }
     const fontEl = $('stkFontList');
     if (fontEl) {
-      fontEl.innerHTML = Sticker.FONTS.map(f =>
-        `<button type="button" class="stk-pill${cfg.font === f.id ? ' on' : ''}" onclick="StickerUI.setFont('${f.id}')" style="font-family:${esc(f.family)}">${esc(lang === 'en' ? f.en : f.zh)}</button>`
-      ).join('');
+      fontEl.innerHTML = Sticker.FONTS.map(f => {
+        const name = lang === 'en' ? f.en : f.zh;
+        const st = `font-family:${esc(f.family)};font-weight:${f.w || '700'};font-style:${f.style || 'normal'};letter-spacing:${f.tracking ? (f.tracking + 'em') : '0'}`;
+        return `<button type="button" class="stk-font-opt${cfg.font === f.id ? ' on' : ''}" onclick="StickerUI.setFont('${f.id}')" title="${esc(name)}"><span class="stk-f-sample" style="${st}">${esc(f.sample || '42.8km')}</span><span class="stk-f-name">${esc(name)}</span></button>`;
+      }).join('');
+    }
+    const fontCurEl = $('stkFontCur');
+    if (fontCurEl) {
+      const curF = Sticker.FONTS.find(f => f.id === cfg.font) || Sticker.FONTS[0];
+      fontCurEl.textContent = `${lang === 'en' ? curF.en : curF.zh} · ${Sticker.FONTS.length}${lang === 'en' ? '' : ' 款'}`;
     }
     const colorsEl = $('stkColorList');
     if (colorsEl) {
-      colorsEl.innerHTML = Sticker.COLORS.map(c =>
-        `<button type="button" class="stk-swatch${cfg.routeColor === c.id ? ' on' : ''}" onclick="StickerUI.setColor('${c.id}')" title="${esc(c.zh)}" style="background:${c.hex}"></button>`
-      ).join('');
+      if (!colorsEl.children.length || colorsEl.dataset.lang !== lang) {
+        colorsEl.dataset.lang = lang;
+        colorsEl.innerHTML = Sticker.COLORS.map(c => {
+          const title = lang === 'en' ? (c.en || c.zh) : c.zh;
+          return `<button type="button" class="stk-swatch" data-stk-color="${c.id}" onclick="StickerUI.setColor('${c.id}')" title="${esc(title)}" style="background:${c.hex}"></button>`;
+        }).join('');
+      }
     }
+    syncColorControls();
     document.querySelectorAll('[data-stk-theme]').forEach(b => b.classList.toggle('on', b.dataset.stkTheme === cfg.textTheme));
     document.querySelectorAll('[data-stk-aspect]').forEach(b => b.classList.toggle('on', b.dataset.stkAspect === cfg.aspect));
     document.querySelectorAll('[data-stk-paspect]').forEach(b => b.classList.toggle('on', b.dataset.stkPaspect === cfg.photoAspect));
@@ -604,6 +878,7 @@ const StickerUI = (() => {
     const dtCk = $('stkShowDate');  if (dtCk) dtCk.checked = cfg.showDate;
     const cpCk = $('stkShowCps');   if (cpCk) cpCk.checked = cfg.showCps;
     syncInspectorTabs();
+    syncPickerDrawers();
     syncPhotoStageUi();
     syncTransformControls();
     if (item && lastStats) renderMetricToggles(item, lastStats);
@@ -735,8 +1010,27 @@ const StickerUI = (() => {
 
   function syncInspectorTabs() {
     document.querySelectorAll('[data-stk-itab]').forEach(b => b.classList.toggle('on', b.dataset.stkItab === inspectorTab));
+    const work = $('stkWorkspace');
+    if (work && work.dataset) work.dataset.itab = inspectorTab;
     const pStyle = $('stkPaneStyle'); if (pStyle) pStyle.style.display = inspectorTab === 'style' ? '' : 'none';
     const pCrop = $('stkPaneCrop');   if (pCrop)  pCrop.style.display  = inspectorTab === 'crop'  ? '' : 'none';
+  }
+
+  function syncPickerDrawers() {
+    const pBtn = $('stkPresetToggle');
+    const fBtn = $('stkFontToggle');
+    const pDrawer = $('stkPresetDrawer');
+    const fDrawer = $('stkFontDrawer');
+    if (pBtn && pBtn.classList) pBtn.classList.toggle('on', openPicker === 'preset');
+    if (fBtn && fBtn.classList) fBtn.classList.toggle('on', openPicker === 'font');
+    if (pDrawer) pDrawer.style.display = openPicker === 'preset' ? '' : 'none';
+    if (fDrawer) fDrawer.style.display = openPicker === 'font' ? '' : 'none';
+  }
+
+  function togglePicker(which) {
+    const w = which === 'preset' || which === 'font' ? which : '';
+    openPicker = openPicker === w ? '' : w;
+    syncPickerDrawers();
   }
 
   function setInspectorTab(tab) {
@@ -758,7 +1052,7 @@ const StickerUI = (() => {
     const img = $('stkPhotoImg');
     const pw = photoSize.w || (img && img.naturalWidth) || 1600;
     const ph = photoSize.h || (img && img.naturalHeight) || 1200;
-    return Sticker.calcPhotoOutputSpec(pw, ph, cfg.photoAspect);
+    return Sticker.calcPhotoOutputSpec(pw, ph, cfg.photoAspect, photoMaxLimits());
   }
 
   function applyPhotoOverlayStyle(dimOverride) {
@@ -850,7 +1144,7 @@ const StickerUI = (() => {
   }
 
   function setPhotoAspect(a) {
-    cfg.photoAspect = ['portrait', 'square', 'landscape'].includes(a) ? a : 'orig';
+    cfg.photoAspect = ['portrait', 'r34', 'r45', 'square', 'landscape'].includes(a) ? a : 'orig';
     document.querySelectorAll('[data-stk-paspect]').forEach(b => b.classList.toggle('on', b.dataset.stkPaspect === cfg.photoAspect));
     syncPhotoStageUi();
     syncTransformControls();
@@ -970,7 +1264,130 @@ const StickerUI = (() => {
   function setPreset(id) { cfg.preset = id; redraw(); }
   function setBrand(id) { cfg.brandStyle = id; redraw(); }
   function setFont(id) { cfg.font = id; redraw(); }
-  function setColor(id) { cfg.routeColor = id; const item = getActive(); if (item) { renderControls(item); refreshStatsAndPreview(item); renderMap(item, false); } }
+  function syncColorControls() {
+    const activeColor = resolveRc(cfg.routeColor);
+    const isPreset = activeColor === 'elev' || (typeof Sticker !== 'undefined' && Array.isArray(Sticker.COLORS) && Sticker.COLORS.some(c => c.id === activeColor));
+    const isCustomActive = !isPreset;
+    if (isCustomActive) customColor = activeColor;
+
+    const colorsEl = $('stkColorList');
+    if (colorsEl && typeof colorsEl.querySelectorAll === 'function') {
+      colorsEl.querySelectorAll('[data-stk-color]').forEach(btn => {
+        btn.classList.toggle('on', btn.dataset.stkColor === activeColor);
+      });
+    }
+    const pickWrap = $('stkCustomColorPickWrap');
+    if (pickWrap) pickWrap.classList.toggle('on', isCustomActive);
+    const swatch = $('stkCustomColorSwatch');
+    if (swatch) swatch.style.background = customColor;
+    const picker = $('stkCustomColorPicker');
+    if (picker && String(picker.value || '').toLowerCase() !== customColor) picker.value = customColor;
+    const customBtn = $('stkCustomColorBtn');
+    if (customBtn) customBtn.classList.toggle('on', isCustomActive);
+    const customDot = $('stkCustomColorDot');
+    if (customDot) customDot.style.background = customColor;
+    const hexInp = $('stkCustomColorHex');
+    if (hexInp && (typeof document === 'undefined' || hexInp !== document.activeElement)) {
+      hexInp.value = customColor;
+      if (hexInp.classList) hexInp.classList.remove('invalid');
+    }
+  }
+
+  function scheduleColorRedraw(item, live) {
+    syncColorControls();
+    if (!item) return;
+    if (live) {
+      schedulePreviewRedraw();
+      if (typeof cancelAnimationFrame === 'function' && typeof requestAnimationFrame === 'function') {
+        cancelAnimationFrame(rafMap);
+        rafMap = requestAnimationFrame(() => renderMap(item, false));
+      } else {
+        renderMap(item, false);
+      }
+      return;
+    }
+    refreshStatsAndPreview(item);
+    renderMap(item, false);
+  }
+
+  function setColor(id) {
+    const resolved = resolveRc(id);
+    cfg.routeColor = resolved;
+    const isPreset = resolved === 'elev' || (typeof Sticker !== 'undefined' && Array.isArray(Sticker.COLORS) && Sticker.COLORS.some(c => c.id === resolved));
+    if (!isPreset) {
+      customColor = resolved;
+      saveCustomColor(resolved);
+    }
+    scheduleColorRedraw(getActive(), false);
+  }
+
+  function setCustomColor(rawVal, live = false) {
+    const norm = normHex(rawVal);
+    if (!norm) return null;
+    customColor = norm;
+    cfg.routeColor = norm;
+    if (!live) saveCustomColor(norm);
+    scheduleColorRedraw(getActive(), !!live);
+    return norm;
+  }
+
+  function activateCustomColor() {
+    const hexInp = $('stkCustomColorHex');
+    if (hexInp) {
+      const typed = normHex(hexInp.value);
+      if (typed) customColor = typed;
+    }
+    cfg.routeColor = customColor;
+    saveCustomColor(customColor);
+    scheduleColorRedraw(getActive(), false);
+    return customColor;
+  }
+
+  function onCustomHexInput(rawVal) {
+    const hexInp = $('stkCustomColorHex');
+    const s = String(rawVal == null ? '' : rawVal).trim();
+    if (/^#?[0-9a-fA-F]{6}$/.test(s)) {
+      if (hexInp && hexInp.classList) hexInp.classList.remove('invalid');
+      const norm = normHex(s);
+      customColor = norm;
+      cfg.routeColor = norm;
+      saveCustomColor(norm);
+      scheduleColorRedraw(getActive(), true);
+      return norm;
+    }
+    if (/^#?[0-9a-fA-F]{0,5}$/.test(s)) {
+      if (hexInp && hexInp.classList) hexInp.classList.remove('invalid');
+      return null;
+    }
+    if (hexInp && hexInp.classList) hexInp.classList.add('invalid');
+    return null;
+  }
+
+  function commitCustomHex(rawVal, silentOnInvalid = false) {
+    const hexInp = $('stkCustomColorHex');
+    const norm = normHex(rawVal);
+    if (norm) {
+      if (hexInp) {
+        if (hexInp.classList) hexInp.classList.remove('invalid');
+        hexInp.value = norm;
+      }
+      customColor = norm;
+      cfg.routeColor = norm;
+      saveCustomColor(norm);
+      scheduleColorRedraw(getActive(), false);
+      return norm;
+    }
+    if (silentOnInvalid) {
+      if (hexInp) {
+        if (hexInp.classList) hexInp.classList.remove('invalid');
+        hexInp.value = customColor;
+      }
+    } else {
+      if (hexInp && hexInp.classList) hexInp.classList.add('invalid');
+      notify(tr('stk_customColorInvalid'), false);
+    }
+    return null;
+  }
   function setTheme(id) { cfg.textTheme = id; redraw(); }
   function setAspect(id) { cfg.aspect = id; redraw(); }
   function setScale(n) { cfg.scale = Number(n) || 2; redraw(); }
@@ -1026,6 +1443,56 @@ const StickerUI = (() => {
     setTimeout(() => URL.revokeObjectURL(a.href), 8000);
   }
 
+  async function deliverExportBlob(blob, fileName, okMsg) {
+    if (isAppleTouchDevice() && typeof window !== 'undefined' && typeof window.openStickerExportModal === 'function') {
+      window.openStickerExportModal(blob, fileName);
+      notify(okMsg, true);
+      return;
+    }
+    const canTryShare = isMobileDevice()
+      && typeof navigator !== 'undefined'
+      && typeof File !== 'undefined'
+      && typeof navigator.canShare === 'function'
+      && typeof navigator.share === 'function';
+    if (canTryShare) {
+      try {
+        const file = new File([blob], fileName, { type: blob.type || 'image/png' });
+        if (navigator.canShare({ files: [file] })) {
+          await navigator.share({ files: [file], title: fileName });
+          notify(okMsg, true);
+          return;
+        }
+      } catch (e) {
+        if (e && e.name === 'AbortError') return;
+        if (typeof window !== 'undefined' && typeof window.openStickerExportModal === 'function') {
+          window.openStickerExportModal(blob, fileName);
+          return;
+        }
+      }
+    }
+    saveBlob(blob, fileName);
+    notify(okMsg, true);
+  }
+
+  async function writeClipboardImage(blobFactory) {
+    if (typeof navigator === 'undefined' || !navigator.clipboard || typeof ClipboardItem === 'undefined') {
+      return false;
+    }
+    // Safari 要求在点击同步上下文里把 Promise<Blob> 直接传给 ClipboardItem，不能先 await
+    try {
+      const p = Promise.resolve().then(blobFactory);
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': p })]);
+      return true;
+    } catch (e) {
+      if (e && e.name === 'TypeError') {
+        const blob = await blobFactory();
+        await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+        return true;
+      }
+      throw e;
+    }
+  }
+
   function buildComposedPhotoCanvas(item, stats) {
     const stkCanvas = $('stkCanvas');
     const img = $('stkPhotoImg');
@@ -1033,7 +1500,7 @@ const StickerUI = (() => {
     drawPreview(item, stats);
     const pw = img.naturalWidth;
     const ph = img.naturalHeight;
-    const spec = Sticker.calcPhotoOutputSpec(pw, ph, cfg.photoAspect);
+    const spec = Sticker.calcPhotoOutputSpec(pw, ph, cfg.photoAspect, photoMaxLimits());
     const out = document.createElement('canvas');
     out.width = spec.outW;
     out.height = spec.outH;
@@ -1052,10 +1519,12 @@ const StickerUI = (() => {
     try {
       const blob = await makePngBlob(out, 'image/jpeg', 0.95);
       const base = (cfg.title || item.track.title || 'sticker').replace(/[\\/:*?"<>|]/g, '_').trim() || 'sticker';
-      saveBlob(blob, `${base}-composed.jpg`);
-      notify(tr('stk_exportPhotoOk'), true);
+      await deliverExportBlob(blob, `${base}-composed.jpg`, tr('stk_exportPhotoOk'));
     } catch (e) {
       notify(String(e.message || e), false);
+    } finally {
+      out.width = 0;
+      out.height = 0;
     }
   }
 
@@ -1064,14 +1533,24 @@ const StickerUI = (() => {
     const out = buildComposedPhotoCanvas(item, lastStats);
     if (!out) return;
     try {
-      if (!navigator.clipboard || typeof ClipboardItem === 'undefined') {
+      if (typeof navigator === 'undefined' || !navigator.clipboard || typeof ClipboardItem === 'undefined') {
+        notify(tr('stk_copyUnsupported'), false);
+        out.width = 0;
+        out.height = 0;
+        return;
+      }
+      const ok = await writeClipboardImage(() => makePngBlob(out, 'image/png').finally(() => {
+        out.width = 0;
+        out.height = 0;
+      }));
+      if (!ok) {
         notify(tr('stk_copyUnsupported'), false);
         return;
       }
-      const blob = await makePngBlob(out, 'image/png');
-      await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
       notify(tr('stk_copyPhotoOk'), true);
     } catch (e) {
+      out.width = 0;
+      out.height = 0;
       notify(tr('stk_copyFail') + ': ' + (e.message || e), false);
     }
   }
@@ -1085,8 +1564,7 @@ const StickerUI = (() => {
       const blob = await makePngBlob(canvas);
       const base = (cfg.title || item.track.title || 'sticker').replace(/[\\/:*?"<>|]/g, '_').trim() || 'sticker';
       const segSuffix = (item.track.pts.length > 1 && (item.i0 > 0 || item.i1 < item.track.pts.length - 1)) ? '-seg' : '';
-      saveBlob(blob, `${base}${segSuffix}-sticker.png`);
-      notify(tr('stk_exportOk'), true);
+      await deliverExportBlob(blob, `${base}${segSuffix}-sticker.png`, tr('stk_exportOk'));
     } catch (e) {
       notify(String(e.message || e), false);
     }
@@ -1098,12 +1576,15 @@ const StickerUI = (() => {
     if (!item || !canvas || !lastStats) return;
     drawPreview(item, lastStats);
     try {
-      if (!navigator.clipboard || typeof ClipboardItem === 'undefined') {
+      if (typeof navigator === 'undefined' || !navigator.clipboard || typeof ClipboardItem === 'undefined') {
         notify(tr('stk_copyUnsupported'), false);
         return;
       }
-      const blob = await makePngBlob(canvas);
-      await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+      const ok = await writeClipboardImage(() => makePngBlob(canvas));
+      if (!ok) {
+        notify(tr('stk_copyUnsupported'), false);
+        return;
+      }
       notify(tr('stk_copyOk'), true);
     } catch (e) {
       notify(tr('stk_copyFail') + ': ' + (e.message || e), false);
@@ -1168,10 +1649,74 @@ const StickerUI = (() => {
     }
     const canvas = $('stkCanvas');
     const dragHost = $('stkPhotoFrame') || canvas;
+    const updateSnapGuides = (snapX, snapY, mode) => {
+      const gV = $('stkSnapGuideV');
+      const gH = $('stkSnapGuideH');
+      const badge = $('stkSnapBadge');
+      const hasPhoto = cfg.previewBg === 'photo' && !!cfg.previewBgUrl;
+      let cxPct = '50%';
+      let cyPct = '50%';
+      if (hasPhoto && mode !== 'sticker') {
+        const spec = getActivePhotoSpec();
+        const dim = Sticker.layoutDimensions(cfg);
+        const box = Sticker.calcPhotoStickerBox(spec.outW, spec.outH, dim.baseW, dim.baseH, cfg);
+        cxPct = `${box.leftPct.toFixed(3)}%`;
+        cyPct = `${box.topPct.toFixed(3)}%`;
+      }
+      if (gV) {
+        gV.style.left = cxPct;
+        gV.classList.toggle('on', !!snapX);
+      }
+      if (gH) {
+        gH.style.top = cyPct;
+        gH.classList.toggle('on', !!snapY);
+      }
+      if (badge) {
+        if (snapX && snapY) {
+          badge.textContent = tr('stk_snapBoth');
+          badge.classList.add('on');
+        } else if (snapX) {
+          badge.textContent = tr('stk_snapX');
+          badge.classList.add('on');
+        } else if (snapY) {
+          badge.textContent = tr('stk_snapY');
+          badge.classList.add('on');
+        } else {
+          badge.classList.remove('on');
+        }
+      }
+    };
     if (dragHost && canvas) {
       let dragState = null;
+      let pinchState = null;
+      const activePointers = new Map();
+      const pinchDist = () => {
+        const pts = [...activePointers.values()];
+        if (pts.length < 2) return 0;
+        return Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+      };
+      const curTargetScale = () => {
+        if (cfg.previewBg === 'photo' && cfg.editTarget === 'sticker') return cfg.stickerScale;
+        return cfg.editTarget === 'text' ? cfg.textScale : cfg.routeScale;
+      };
       dragHost.addEventListener('pointerdown', e => {
-        if (e.button !== 0 || !getActive()) return;
+        if ((e.pointerType === 'mouse' && e.button !== 0) || !getActive()) return;
+        activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (typeof dragHost.setPointerCapture === 'function') {
+          try { dragHost.setPointerCapture(e.pointerId); } catch {}
+        }
+        if (activePointers.size === 2) {
+          dragState = null;
+          updateSnapGuides(false, false);
+          pinchState = {
+            startDist: Math.max(12, pinchDist()),
+            baseScale: curTargetScale(),
+            mode: (cfg.previewBg === 'photo' && cfg.editTarget === 'sticker') ? 'sticker' : (cfg.editTarget === 'text' ? 'text' : 'route'),
+          };
+          dragHost.classList.add('dragging');
+          return;
+        }
+        if (activePointers.size > 2) return;
         const hasPhoto = cfg.previewBg === 'photo' && !!cfg.previewBgUrl;
         if (hasPhoto && cfg.editTarget === 'sticker') {
           const rect = dragHost.getBoundingClientRect();
@@ -1204,35 +1749,77 @@ const StickerUI = (() => {
         }
         dragHost.classList.add('dragging');
         canvas.classList.add('dragging');
-        if (typeof dragHost.setPointerCapture === 'function') {
-          try { dragHost.setPointerCapture(e.pointerId); } catch {}
-        }
       });
       dragHost.addEventListener('pointermove', e => {
+        if (activePointers.has(e.pointerId)) {
+          activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        }
+        if (pinchState && activePointers.size >= 2) {
+          const ratio = pinchDist() / pinchState.startDist;
+          if (pinchState.mode === 'sticker') {
+            cfg.stickerScale = Math.round(clampNum(pinchState.baseScale * ratio, 0.15, 1.6, 0.72) * 100) / 100;
+            syncTransformControls();
+            applyPhotoOverlayStyle();
+          } else {
+            const isText = pinchState.mode === 'text';
+            const next = Math.round(clampNum(pinchState.baseScale * ratio, isText ? 0.5 : 0.4, isText ? 1.8 : 2.0, 1) * 100) / 100;
+            if (isText) cfg.textScale = next;
+            else cfg.routeScale = next;
+            syncTransformControls();
+            schedulePreviewRedraw();
+          }
+          return;
+        }
         if (!dragState || e.pointerId !== dragState.id) return;
+        const SNAP_PX = 9;
         if (dragState.mode === 'sticker') {
           const dxPct = ((e.clientX - dragState.startX) / dragState.rectW) * 100;
           const dyPct = ((e.clientY - dragState.startY) / dragState.rectH) * 100;
-          cfg.stickerX = Math.round(clampNum(dragState.baseX + dxPct, -60, 60, 0) * 10) / 10;
-          cfg.stickerY = Math.round(clampNum(dragState.baseY + dyPct, -60, 60, 0) * 10) / 10;
+          const rawX = Math.round(clampNum(dragState.baseX + dxPct, -60, 60, 0) * 10) / 10;
+          const rawY = Math.round(clampNum(dragState.baseY + dyPct, -60, 60, 0) * 10) / 10;
+          const tolX = Math.min(4, Math.max(0.8, (SNAP_PX / dragState.rectW) * 100));
+          const tolY = Math.min(4, Math.max(0.8, (SNAP_PX / dragState.rectH) * 100));
+          const spec = getActivePhotoSpec();
+          const dim = Sticker.layoutDimensions(cfg);
+          const box0 = Sticker.calcPhotoStickerBox(spec.outW, spec.outH, dim.baseW, dim.baseH, {
+            ...cfg,
+            stickerX: 0,
+            stickerY: 0,
+          });
+          const aimRawX = -((box0.w * (lastVisualCenter.cx - 0.5)) / spec.outW) * 100;
+          const aimRawY = -((box0.h * (lastVisualCenter.cy - 0.5)) / spec.outH) * 100;
+          const aimX = Math.abs(aimRawX) < 0.6 ? 0 : Math.round(clampNum(aimRawX, -55, 55, 0) * 10) / 10;
+          const aimY = Math.abs(aimRawY) < 0.6 ? 0 : Math.round(clampNum(aimRawY, -55, 55, 0) * 10) / 10;
+          const snapped = Sticker.snapDragCenter(rawX, rawY, tolX, tolY, !!e.altKey, aimX, aimY);
+          cfg.stickerX = snapped.x;
+          cfg.stickerY = snapped.y;
+          updateSnapGuides(snapped.snapX, snapped.snapY, 'sticker');
           syncTransformControls();
           applyPhotoOverlayStyle();
           return;
         }
         const dx = Math.round((e.clientX - dragState.startX) * dragState.scaleX);
         const dy = Math.round((e.clientY - dragState.startY) * dragState.scaleY);
-        const nx = clampNum(dragState.baseX + dx, -450, 450, 0);
-        const ny = clampNum(dragState.baseY + dy, -450, 450, 0);
-        if (dragState.mode === 'text') { cfg.textX = nx; cfg.textY = ny; }
-        else { cfg.routeX = nx; cfg.routeY = ny; }
+        const rawX = clampNum(dragState.baseX + dx, -450, 450, 0);
+        const rawY = clampNum(dragState.baseY + dy, -450, 450, 0);
+        const tolX = Math.max(4, Math.round(SNAP_PX * dragState.scaleX));
+        const tolY = Math.max(4, Math.round(SNAP_PX * dragState.scaleY));
+        const snapped = Sticker.snapDragCenter(rawX, rawY, tolX, tolY, !!e.altKey);
+        if (dragState.mode === 'text') { cfg.textX = snapped.x; cfg.textY = snapped.y; }
+        else { cfg.routeX = snapped.x; cfg.routeY = snapped.y; }
+        updateSnapGuides(snapped.snapX, snapped.snapY, dragState.mode);
         syncTransformControls();
         schedulePreviewRedraw();
       });
       const endDrag = e => {
-        if (!dragState || e.pointerId !== dragState.id) return;
-        dragState = null;
-        dragHost.classList.remove('dragging');
-        canvas.classList.remove('dragging');
+        activePointers.delete(e.pointerId);
+        if (activePointers.size < 2) pinchState = null;
+        if (dragState && e.pointerId === dragState.id) dragState = null;
+        if (!activePointers.size) {
+          dragHost.classList.remove('dragging');
+          canvas.classList.remove('dragging');
+          updateSnapGuides(false, false);
+        }
       };
       dragHost.addEventListener('pointerup', endDrag);
       dragHost.addEventListener('pointercancel', endDrag);
@@ -1256,6 +1843,7 @@ const StickerUI = (() => {
       }, { passive: false });
     }
     renderAll(false);
+    syncColorControls();
   }
 
   if (typeof window !== 'undefined' && typeof document !== 'undefined') {
@@ -1275,14 +1863,23 @@ const StickerUI = (() => {
     clearAll,
     onSliderInput,
     resetCrop,
+    openManualEle,
+    restoreElevation,
+    setEleOverride,
+    clearEleOverrides,
     setPreset,
     setBrand,
     setFont,
     setColor,
+    setCustomColor,
+    activateCustomColor,
+    onCustomHexInput,
+    commitCustomHex,
     setTheme,
     setAspect,
     setPhotoAspect,
     setInspectorTab,
+    togglePicker,
     setScale,
     setLineWidth,
     setUnit,

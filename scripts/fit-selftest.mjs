@@ -913,5 +913,89 @@ ok(dm.every((v,i)=>i===0||v>dm[i-1]),"TCX 累计距离单调递增",dm);
   ok(FIT.elevationTargets(out).count === 0, '已有海拔的文件不被判为待校准');
 }
 
+// ---- [13] 手动海拔校准（隧道区段插值 / 单值平填 / 整体偏移 / GPS 缺失隧道 / 78+2 双写与爬升刷新） ----
+{
+  console.log('\n[13] 手动海拔校准（隧道插值 / 单值平填 / 整体偏移）');
+  // 构造 11 点文件（0~10 km，每点 1 km）：中间 3~7 km 为隧道 DEM 尖峰（海拔飙到 900m），
+  // 两端平缓 500 -> 510 -> 520 ... -> 600 m；同时带入错误的 session(22)=5000 / lap(21)=5000
+  const hdr = 12, body = [];
+  const w = (v, n) => { for (let i = 0; i < n; i++) body.push(Math.floor(v / Math.pow(2, i * 8)) & 0xFF); };
+  const S32 = v => { const b = Buffer.alloc(4); b.writeInt32LE(v, 0); body.push(...b); };
+  const semi = v => Math.round(v * Math.pow(2, 31) / 180);
+  // def 0: record [timestamp(253), lat(0), lon(1), altitude(2), distance(5)]
+  body.push(0x40, 0, 0, 20, 0, 5, 253, 4, 0x86, 0, 4, 0x85, 1, 4, 0x85, 2, 2, 0x84, 5, 4, 0x86);
+  // def 1: lap [timestamp(253), start_time(2), total_ascent(21)]
+  body.push(0x41, 0, 0, 19, 0, 3, 253, 4, 0x86, 2, 4, 0x86, 21, 2, 0x84);
+  // def 2: session [timestamp(253), start_time(2), total_ascent(22), total_descent(23)]
+  body.push(0x42, 0, 0, 18, 0, 4, 253, 4, 0x86, 2, 4, 0x86, 22, 2, 0x84, 23, 2, 0x84);
+  const base = 1000000000;
+  for (let i = 0; i <= 10; i++) {
+    body.push(0x00);
+    w(base + i * 10, 4);
+    // 4~6 km 模拟隧道内 GPS 缺失（无效哨兵 0x7FFFFFFF）但里程照常推进
+    if (i >= 4 && i <= 6) {
+      S32(0x7FFFFFFF); S32(0x7FFFFFFF);
+    } else {
+      S32(semi(30.0 + i * 0.009)); S32(semi(104.0));
+    }
+    const ele = (i >= 3 && i <= 7) ? 900 : (500 + i * 10);
+    w(Math.round(ele * 5 + 500), 2);
+    w(i * 100000, 4);   // i km (cm)
+  }
+  body.push(0x01); w(base + 100, 4); w(base, 4); w(5000, 2);
+  body.push(0x02); w(base + 100, 4); w(base, 4); w(5000, 2); w(5000, 2);
+  const total = hdr + body.length + 2, fTun = new Uint8Array(total);
+  fTun[0] = hdr; fTun[1] = 0x20;
+  const dv = new DataView(fTun.buffer);
+  dv.setUint16(2, 2140, true); dv.setUint32(4, body.length, true);
+  fTun[8] = 0x2E; fTun[9] = 0x46; fTun[10] = 0x49; fTun[11] = 0x54;
+  for (let i = 0; i < body.length; i++) fTun[hdr + i] = body[i];
+  dv.setUint16(hdr + body.length, FIT.crc16(fTun, 0, hdr + body.length), true);
+
+  // 1) elevationInfo 与 edgeElevations（自动参考 2km=520m 与 8km=580m）
+  const info = FIT.elevationInfo(fTun);
+  ok(info.points === 11 && Math.abs(info.totalKm - 10) < 0.01, 'elevationInfo 统计 11 点 / 10 km', info);
+  const edge = FIT.edgeElevations(fTun, 3, 7);
+  ok(edge.pointCount === 5, '3~7km 区间命中 5 点（含无 GPS 隧道点）', edge.pointCount);
+  ok(edge.startEle === 520 && edge.endEle === 580, '区间边缘相邻有效海拔自动预填 520m / 580m', edge);
+  const kr = FIT.kmRangeForTsIndices(fTun, 2, 8);
+  ok(kr && Math.abs(kr.startKm - 2) < 0.01 && Math.abs(kr.endKm - 8) < 0.01, 'kmRangeForTsIndices 映射裁剪区段里程', kr);
+
+  // 2) 区段线性插值（3km=530m -> 7km=570m）
+  const cal = FIT.manualCalibrateElevation(fTun, { startKm: 3, endKm: 7, mode: 'interp', startEle: 530, endEle: 570 });
+  ok(cal.bytes && cal.count === 5, '手动区段插值校准 5 点（含 GPS 缺失点）', cal.count);
+  const calParsed = FIT.parse(cal.bytes);
+  ok(calParsed.crcOk && readByOracle(cal.bytes).issues.filter(i => i.code === 'invalid_crc').length === 0, '手动校准产物 CRC 与独立解析器均通过');
+  const calRecs = calParsed.messages.filter(m => m.type === 'data' && m.global === 20);
+  ok(calRecs.every(r => r.data[2] != null && r.data[78] != null && r.data[2] === r.data[78]), '校准产物全部 record 2/78 双写同步一致');
+  const defs78 = calParsed.messages.filter(m => m.type === 'def' && m.global === 20).flatMap(d => d.fields).filter(f => f.num === 78);
+  ok(defs78.length > 0 && defs78.every(f => f.base === 6 && f.size === 4), '补写 enhanced_altitude(78) 为 uint32(6)/size 4');
+  // 5km 处应为 (530+570)/2 = 550m -> raw = 550*5+500 = 3250
+  ok(calRecs[5].data[2] === 3250 && calRecs[5].data[78] === 3250, '隧道中点(5km)线性插值为 550m (raw 3250)', [calRecs[5].data[2], calRecs[5].data[78]]);
+  ok(calRecs[1].data[2] === Math.round(510 * 5 + 500), '区间外点(1km)保持原海拔 510m');
+  const calSum = FIT.summarize(cal.bytes);
+  ok(Math.abs(calSum.elevGain - 100) <= 1, '清除陈旧 session/lap 爬升后重算真实爬升 = 100m', calSum.elevGain);
+
+  // 3) 单值平直填充（只填起点海拔 600m）
+  const flat = FIT.manualCalibrateElevation(fTun, { startKm: 3, endKm: 7, mode: 'interp', startEle: 600, endEle: null });
+  const flatRecs = FIT.parse(flat.bytes).messages.filter(m => m.type === 'data' && m.global === 20);
+  ok([3, 4, 5, 6, 7].every(i => flatRecs[i].data[2] === Math.round(600 * 5 + 500)), '单值平直填充：3~7km 全为 600m');
+
+  // 4) 整体海拔偏移（+25m / -30m）
+  const offUp = FIT.manualCalibrateElevation(cal.bytes, { startKm: 0, endKm: null, mode: 'offset', offsetM: 25 });
+  const offRecs = FIT.parse(offUp.bytes).messages.filter(m => m.type === 'data' && m.global === 20);
+  ok(offRecs[0].data[2] === Math.round(525 * 5 + 500) && offRecs[10].data[2] === Math.round(625 * 5 + 500), '整条轨迹 +25m 偏移正确');
+  const offDown = FIT.manualCalibrateElevation(cal.bytes, { startKm: 0, endKm: 2, mode: 'offset', offsetM: -30 });
+  const offDownRecs = FIT.parse(offDown.bytes).messages.filter(m => m.type === 'data' && m.global === 20);
+  ok(offDownRecs[0].data[2] === Math.round(470 * 5 + 500) && offDownRecs[10].data[2] === Math.round(600 * 5 + 500), '区段 0~2km -30m 偏移不影响 10km 处');
+
+  // 5) 非法参数/空区间保护
+  let badRange = false;
+  try { FIT.manualCalibrateElevation(fTun, { startKm: 8, endKm: 3, mode: 'interp', startEle: 500 }); } catch (e) { badRange = true; }
+  ok(badRange, '终点里程 < 起点里程抛错');
+  const emptyRange = FIT.manualCalibrateElevation(fTun, { startKm: 50, endKm: 60, mode: 'interp', startEle: 500 });
+  ok(emptyRange.bytes === null && emptyRange.count === 0, '越界空区间返回 count=0 / bytes=null');
+}
+
 console.log('\n=== ' + pass + ' 通过 / ' + fail + ' 失败 ===');
 process.exit(fail ? 1 : 0);

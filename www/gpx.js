@@ -411,8 +411,127 @@ const GPX = (() => {
     return count ? { xml: outXml, count } : { xml: null, count: 0 };
   }
 
+  // ======================= 手动海拔校准（隧道 / 区段插值 / 整体偏移） =======================
+  function _rangeBounds(pts, totalKm, startKm, endKm) {
+    const loKm = Math.max(0, Number.isFinite(Number(startKm)) ? Number(startKm) : 0);
+    const hiKm = (endKm == null || endKm === '') ? totalKm : Number(endKm);
+    if (!Number.isFinite(hiKm)) throw new Error('invalid end km');
+    if (hiKm < loKm) throw new Error('end km < start km');
+    const eps = 1e-6;
+    let firstIn = -1, lastIn = -1;
+    for (let i = 0; i < pts.length; i++) {
+      const k = pts[i].cumKm;
+      if (k >= loKm - eps && k <= hiKm + eps) {
+        if (firstIn < 0) firstIn = i;
+        lastIn = i;
+      }
+    }
+    return { loKm, hiKm, totalKm, firstIn, lastIn };
+  }
+
+  function edgeElevations(parsedOrXml, startKm = 0, endKm = null) {
+    const parsed = typeof parsedOrXml === 'string' ? parse(parsedOrXml) : parsedOrXml;
+    const pts = (parsed && parsed.points) || [];
+    if (!pts.length) return { startEle: null, endEle: null, pointCount: 0, totalKm: 0 };
+    const totalKm = parsed.distanceKm || pts[pts.length - 1].cumKm || 0;
+    const b = _rangeBounds(pts, totalKm, startKm, endKm);
+    if (b.firstIn < 0) return { startEle: null, endEle: null, pointCount: 0, totalKm };
+    let startEle = null, endEle = null;
+    for (let i = b.firstIn - 1; i >= 0; i--) {
+      if (pts[i].ele != null && Number.isFinite(pts[i].ele)) { startEle = pts[i].ele; break; }
+    }
+    if (startEle == null) {
+      for (let i = b.firstIn; i <= b.lastIn; i++) {
+        if (pts[i].ele != null && Number.isFinite(pts[i].ele)) { startEle = pts[i].ele; break; }
+      }
+    }
+    for (let i = b.lastIn + 1; i < pts.length; i++) {
+      if (pts[i].ele != null && Number.isFinite(pts[i].ele)) { endEle = pts[i].ele; break; }
+    }
+    if (endEle == null) {
+      for (let i = b.lastIn; i >= b.firstIn; i--) {
+        if (pts[i].ele != null && Number.isFinite(pts[i].ele)) { endEle = pts[i].ele; break; }
+      }
+    }
+    return { startEle, endEle, pointCount: b.lastIn - b.firstIn + 1, totalKm };
+  }
+
+  /**
+   * 手动校准 GPX 海拔（支持区段起止海拔线性插值 / 单值平填 / 整体或区段偏移）
+   * @param {string} xml
+   * @param {{startKm?:number,endKm?:number|null,mode?:'interp'|'offset',startEle?:number|null,endEle?:number|null,offsetM?:number}} opts
+   */
+  function manualCalibrateElevation(xml, opts = {}) {
+    const text = String(xml == null ? '' : xml);
+    const parsed = parse(text);
+    const totalKm = parsed.distanceKm || (parsed.points.length ? parsed.points[parsed.points.length - 1].cumKm : 0);
+    const { startKm = 0, endKm = null, mode = 'interp', startEle = null, endEle = null, offsetM = 0 } = opts || {};
+    const loKm = Math.max(0, Number.isFinite(Number(startKm)) ? Number(startKm) : 0);
+    const hiKm = (endKm == null || endKm === '') ? totalKm : Number(endKm);
+    if (!Number.isFinite(hiKm)) throw new Error('invalid end km');
+    if (hiKm < loKm) throw new Error('end km < start km');
+
+    let delta = 0, sEle = null, eEle = null;
+    if (mode === 'offset') {
+      delta = Number(offsetM);
+      if (!Number.isFinite(delta)) throw new Error('invalid offset');
+    } else {
+      sEle = (startEle != null && startEle !== '' && Number.isFinite(Number(startEle))) ? Number(startEle) : null;
+      eEle = (endEle != null && endEle !== '' && Number.isFinite(Number(endEle))) ? Number(endEle) : null;
+      if (sEle == null && eEle == null) throw new Error('missing elevation input');
+    }
+
+    const targetTag = /<trkpt\b/i.test(text) ? 'trkpt' : 'rtept';
+    const scanRe = /(<\/?\s*(?:trkseg|trk|rte)\b[^>]*>)|<(trkpt|rtept)\b([^>]*?)(?:\/>|>([\s\S]*?)<\/\s*\2\s*>)/gi;
+    const eps = 1e-6;
+    const span = hiKm - loKm;
+    let distM = 0, prevPt = null, count = 0;
+
+    const outXml = text.replace(scanRe, (whole, segBoundary, tag, attrs, inner) => {
+      if (segBoundary) {
+        prevPt = null;
+        return whole;
+      }
+      if (!tag || tag.toLowerCase() !== targetTag) return whole;
+      const a = parseAttrs(attrs);
+      const lat = parseFloat(a.lat), lon = parseFloat(a.lon);
+      if (!Number.isFinite(lat) || !Number.isFinite(lon) || lat < -90 || lat > 90 || lon < -180 || lon > 180) {
+        return whole;
+      }
+      const pt = { lat, lon };
+      if (prevPt) distM += haversine(prevPt, pt);
+      prevPt = pt;
+      const cumKm = distM / 1000;
+      if (cumKm < loKm - eps || cumKm > hiKm + eps) return whole;
+
+      const em = (inner || '').match(/<ele\b[^>]*>([\s\S]*?)<\/\s*ele\s*>/i);
+      const curEle = em ? parseFloat(em[1]) : null;
+      let newEle;
+      if (mode === 'offset') {
+        if (curEle == null || !Number.isFinite(curEle)) return whole;
+        newEle = curEle + delta;
+      } else {
+        if (sEle != null && eEle == null) newEle = sEle;
+        else if (eEle != null && sEle == null) newEle = eEle;
+        else if (span <= 1e-9) newEle = sEle;
+        else {
+          const frac = Math.max(0, Math.min(1, (cumKm - loKm) / span));
+          newEle = sEle + (eEle - sEle) * frac;
+        }
+      }
+      count++;
+      const eleTag = '<ele>' + newEle.toFixed(1) + '</ele>';
+      if (inner == null) return '<' + tag + attrs + '>' + eleTag + '</' + tag + '>';
+      if (em) return '<' + tag + attrs + '>' + inner.replace(/<ele\b[^>]*>[\s\S]*?<\/\s*ele\s*>/i, eleTag) + '</' + tag + '>';
+      return '<' + tag + attrs + '>' + eleTag + inner + '</' + tag + '>';
+    });
+
+    return count ? { xml: outXml, count, totalKm } : { xml: null, count: 0, totalKm };
+  }
+
   return { parse, sample, profile, haversine, etaMinutes,
            outOfChina, gcj02ToWgs84, wgs84ToGcj02, fixGcj02, toGcj02, elevationTargets, applyElevation,
+           edgeElevations, manualCalibrateElevation,
            ELE_THRESHOLD, EARTH_R };
 })();
 

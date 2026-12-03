@@ -288,21 +288,74 @@ console.log('# Sticker selftest');
   ok(co2 && co2.value === '3.32', 'CO2 减排换算准确 (15.26km → 3.32 kg CO2)', co2);
   ok(ytd && ytd.value === '2840.5', '关联数据库年度累计公里数准确', ytd);
 
-  // 全部 9 套版式 + 各字体/三色品牌 + 闭环起终点渲染无报错
-  ok(Sticker.PRESETS.length === 9 && Sticker.FONTS.length >= 5 && Sticker.BRAND_STYLES.length === 5, '9 套版式 / 5 种字体 / 三色 Strava 品牌就绪');
+  // 全部 17 套版式 + 14 套字体 + 三色品牌 + 闭环起终点 + 多画幅/中英/无轨迹渲染无报错
+  const legacyPresets = ['classic', 'pills', 'dotted', 'receipt', 'routeOnly', 'split', 'bar', 'climb', 'badge'];
+  const legacyFonts = ['sans', 'sport', 'display', 'serif', 'mono'];
+  ok(Sticker.PRESETS.length === 17 && legacyPresets.every(id => Sticker.PRESETS.some(p => p.id === id)), '17 套版式就绪且兼容原 9 个 preset id', Sticker.PRESETS.map(p => p.id));
+  ok(Sticker.FONTS.length === 14 && legacyFonts.every(id => Sticker.FONTS.some(f => f.id === id)), '14 套字体就绪且兼容原 5 个 font id', Sticker.FONTS.map(f => f.id));
+  ok(Sticker.FONTS.every(f => f.family && f.sample && f.zh && f.en && f.w), '14 套字体均含完整字体栈、样本与中英名称');
+  ok(Sticker.BRAND_STYLES.length === 5, '三色 Strava 品牌就绪');
+
   for (const p of Sticker.PRESETS) {
-    for (const f of ['sans', 'sport', 'serif', 'mono']) {
+    for (const f of Sticker.FONTS) {
       const cv = makeCanvasStub();
       let err = null;
       try {
         Sticker.renderCanvas(cv, dbTrack, dbSt, {
-          preset: p.id, font: f, brandStyle: 'strava-orange',
-          showStart: true, showEnd: true, showRoute: true,
+          preset: p.id, font: f.id, brandStyle: 'strava-orange',
+          showStart: true, showEnd: true, showRoute: true, showDate: true,
         });
       } catch (e) { err = e.message; }
-      ok(!err, `版式 ${p.id} + 字体 ${f} 渲染无异常`, err);
+      ok(!err, `版式 ${p.id} + 字体 ${f.id} 渲染无异常`, err);
     }
   }
+
+  // 全量画幅 × 文字主题 × 中英文 × 无轨迹场景边界校验
+  let matrixFail = 0;
+  for (const p of Sticker.PRESETS) {
+    for (const aspect of ['auto', 'portrait', 'r34', 'r45', 'square', 'landscape']) {
+      for (const textTheme of ['light', 'dark', 'glass']) {
+        for (const lang of ['zh', 'en']) {
+          for (const showRoute of [true, false]) {
+            const cv = makeCanvasStub();
+            try {
+              const dim = Sticker.renderCanvas(cv, dbTrack, dbSt, {
+                preset: p.id, aspect, textTheme, lang, showRoute, showDate: true,
+                font: textTheme === 'glass' ? 'aero' : (lang === 'en' ? 'editorialItalic' : 'kaiti'),
+              });
+              if (!(dim.width > 0 && dim.height > 0 && cv._ops[0]?.op === 'clearRect' && cv._ops.some(o => o.op === 'text'))) matrixFail++;
+            } catch { matrixFail++; }
+          }
+        }
+      }
+    }
+  }
+  ok(matrixFail === 0, '17 套版式 × 6 画幅 × 3 主题 × 中英 × 有无轨迹全组合渲染零报错 (1224 组)', matrixFail);
+
+  // 多种运动类型（跑步/徒步/游泳）图标与斜体/极细字重指令生效
+  const ctxCalls = [];
+  const probeCanvas = {
+    width: 0, height: 0,
+    getContext: () => ({
+      clearRect() {}, save() {}, restore() {}, scale() {}, translate() {},
+      beginPath() {}, closePath() {}, moveTo() {}, lineTo() {}, arc() {}, arcTo() {},
+      setLineDash() {}, measureText: s => ({ width: String(s || '').length * 10 }),
+      stroke() {}, fill() {}, createLinearGradient: () => ({ addColorStop() {} }),
+      fillText() {}, strokeText() {},
+      set font(v) { ctxCalls.push(v); },
+    }),
+  };
+  for (const sport of ['running', 'hiking', 'swimming']) {
+    const spTrack = { ...dbTrack, sport };
+    let spErr = null;
+    try { Sticker.renderCanvas(probeCanvas, spTrack, dbSt, { preset: 'frostedCard', font: 'aero' }); }
+    catch (e) { spErr = e.message; }
+    ok(!spErr, `运动类型 ${sport} + frostedCard 渲染正常`, spErr);
+  }
+  ok(ctxCalls.some(f => f.startsWith('italic ')), '竞速/优雅斜体字体在 Canvas ctx.font 中生效');
+  ctxCalls.length = 0;
+  Sticker.renderCanvas(probeCanvas, dbTrack, dbSt, { preset: 'magazine', font: 'light' });
+  ok(ctxCalls.some(f => f.startsWith('300 ')), '极细轻盈字体 (300) 在 Canvas ctx.font 中生效');
 
   // 轨迹与文字图层位置/大小微调
   const segBox = { x: 0, y: 0, w: 400, h: 400 };
@@ -338,8 +391,217 @@ console.log('# Sticker selftest');
   ok(near(spec916.outW / spec916.outH, 9 / 16, 0.002) && spec916.outH === 1080 && spec916.srcX > 0, '横图切 9:16 严格居中裁剪');
   const specSq = Sticker.calcPhotoOutputSpec(1080, 1920, 'square');
   ok(specSq.outW === 1080 && specSq.outH === 1080 && specSq.srcY === 420, '竖图切 1:1 严格居中裁剪');
+  const spec34 = Sticker.calcPhotoOutputSpec(1920, 1080, 'r34');
+  ok(near(spec34.outW / spec34.outH, 3 / 4, 0.002) && spec34.outH === 1080, '横图切 3:4 比例精确 (810x1080)');
+  const spec45 = Sticker.calcPhotoOutputSpec(1920, 1080, 'r45');
+  ok(near(spec45.outW / spec45.outH, 4 / 5, 0.002) && spec45.outH === 1080, '横图切 4:5 比例精确 (864x1080)');
+  const dim34 = Sticker.layoutDimensions({ aspect: 'r34', scale: 2 });
+  const dim45 = Sticker.layoutDimensions({ aspect: 'r45', scale: 2 });
+  ok(near(dim34.baseW / dim34.baseH, 3 / 4, 0.001) && near(dim45.baseW / dim45.baseH, 4 / 5, 0.001), '贴图画幅 3:4 / 4:5 基准尺寸准确');
   const fitTall = Sticker.fitStageFrameSize(700, 480, 9 / 16);
   ok(fitTall.h === 480 && near(fitTall.w / fitTall.h, 9 / 16, 0.003), '舞台画框严格锁死 9:16 不溢出');
+
+  const spec48mp = Sticker.calcPhotoOutputSpec(8064, 6048, 'orig', { maxPixels: 12000000, maxSide: 4096 });
+  ok(spec48mp.downscaled === true && spec48mp.outW * spec48mp.outH <= 12005000 && Math.max(spec48mp.outW, spec48mp.outH) <= 4096 && near(spec48mp.ratio, 8064 / 6048, 0.002), '超大照片在移动/Safari 像素上限内等比缩放且保持原始宽高比', spec48mp);
+  const clampedScale = Sticker.clampRenderScale(1560, 2080, 3, 12000000, 4096);
+  ok(clampedScale < 3 && (1560 * clampedScale) * (2080 * clampedScale) <= 12005000, '3x 超大贴图渲染倍率在移动端自动受控降级防 Safari 内存溢出', clampedScale);
+
+  // ---- 6. 透明贴图海拔/爬升校准（轨迹区段插值 / 平填 / 偏移 / 恢复原高程 / 手动覆盖）----
+  const tunnelXml = `<?xml version="1.0" encoding="UTF-8"?>
+  <gpx version="1.1"><trk><name>Tunnel Ride</name><trkseg>
+    <trkpt lat="30.0000" lon="120.0000"><ele>100</ele></trkpt>
+    <trkpt lat="30.0090" lon="120.0000"><ele>120</ele></trkpt>
+    <trkpt lat="30.0180" lon="120.0000"><ele>900</ele></trkpt>
+    <trkpt lat="30.0270" lon="120.0000"><ele>160</ele></trkpt>
+    <trkpt lat="30.0360" lon="120.0000"><ele>180</ele></trkpt>
+  </trkseg></trk></gpx>`;
+  const tTrack = Sticker.parseGpxTrack(tunnelXml, 'tunnel.gpx', GPX);
+  const tOrig = Sticker.computeStats(tTrack, 0, 4);
+  ok(tOrig.elevGain === 820, '校准前受隧道尖峰影响爬升虚高为 820m', tOrig.elevGain);
+
+  const info = Sticker.elevationInfo(tTrack, 100);
+  ok(info.points === 5 && near(info.totalKm, 4.0, 0.05) && info.hasEle, 'elevationInfo 统计 5 点 ~4km', info);
+  const cropKm = Sticker.kmRangeForIndices(tTrack, 1, 3);
+  ok(cropKm && near(cropKm.startKm, 1.0, 0.03) && near(cropKm.endKm, 3.0, 0.05), 'kmRangeForIndices 正确带入 S/E 裁切里程范围', cropKm);
+  const edge = Sticker.edgeElevations(tTrack, 1.5, 2.5);
+  ok(edge.startEle === 120 && edge.endEle === 160 && edge.pointCount === 1, 'edgeElevations 自动参考隧道边缘海拔 120m / 160m', edge);
+
+  // 线性插值消除隧道尖峰
+  const rInterp = Sticker.manualCalibrateElevation(tTrack, {
+    startKm: cropKm.startKm, endKm: cropKm.endKm, mode: 'interp', startEle: 120, endEle: 160,
+  });
+  ok(rInterp.count === 3 && tTrack.eleCalibrated === true, '区段插值校准命中 3 点并标记 eleCalibrated', rInterp);
+  ok(near(tTrack.pts[2].ele, 140, 0.5), '隧道中点(2km)线性插值为 140m', tTrack.pts[2].ele);
+  const tAfterInterp = Sticker.computeStats(tTrack, 0, 4);
+  ok(tAfterInterp.elevGain === 80 && tAfterInterp.maxEle === 180, '消除隧道尖峰后爬升恢复真实 80m / 最高 180m', { gain: tAfterInterp.elevGain, max: tAfterInterp.maxEle });
+
+  // 整体海拔偏移 +30m
+  const rOffset = Sticker.manualCalibrateElevation(tTrack, { startKm: 0, endKm: null, mode: 'offset', offsetM: 30 });
+  ok(rOffset.count === 5 && near(tTrack.pts[0].ele, 130, 0.1) && near(tTrack.pts[4].ele, 210, 0.1), '整条轨迹 +30m 偏移准确');
+
+  // 单值平填（只填起点海拔 250m）
+  const rFlat = Sticker.manualCalibrateElevation(tTrack, { startKm: cropKm.startKm, endKm: cropKm.endKm, mode: 'interp', startEle: 250, endEle: null });
+  ok(rFlat.count === 3 && tTrack.pts[1].ele === 250 && tTrack.pts[2].ele === 250 && tTrack.pts[3].ele === 250, '单值平填把区段高程拉平为 250m');
+
+  // 恢复原始高程
+  const restored = Sticker.restoreElevation(tTrack);
+  const tRestored = Sticker.computeStats(tTrack, 0, 4);
+  ok(restored && !tTrack.eleCalibrated && tTrack.pts[2].ele === 900 && tRestored.elevGain === 820, 'restoreElevation 完整恢复原始点高程与统计', tRestored.elevGain);
+
+  // 骑行库活动（含 summaryStats）校准后不应再被陈旧 summaryStats.elevGain 覆盖
+  const dbCalTrack = Sticker.parseDbActivity({
+    activity: {
+      id: 999002, name: '坡度校准测试', type: 'Ride',
+      distance: 2000, moving_time: 200, elapsed_time: 200,
+      total_elevation_gain: 126, start_date: '2026-12-01T06:00:00Z',
+    },
+    streams: {
+      latlng: { data: [[30.00, 120.00], [30.009, 120.00], [30.018, 120.00]] },
+      altitude: { data: [50, 176, 52] },
+      time: { data: [0, 100, 200] },
+      distance: { data: [0, 1000, 2000] },
+    },
+  });
+  // 注意：time 间隔为 100s >= 60s 会被视为断点，这里用连续 30s 采样模拟真实骑行流
+  dbCalTrack.pts.forEach((p, idx) => { p.ts = 1796104800 + idx * 30; });
+  Sticker.manualCalibrateElevation(dbCalTrack, { startKm: 0, endKm: null, mode: 'interp', startEle: 100, endEle: 300 });
+  const dbCalSt = Sticker.computeStats(dbCalTrack, 0, 2);
+  ok(near(dbCalSt.elevGain, 200, 2) && dbCalSt.maxEle === 300, 'DB 活动轨迹高程校准后重算真实爬升 (~200m)，不再使用陈旧 summaryStats', dbCalSt);
+  Sticker.restoreElevation(dbCalTrack);
+  const dbRestSt = Sticker.computeStats(dbCalTrack, 0, 2);
+  ok(dbRestSt.elevGain === 126, 'DB 活动恢复原高程后回退原始 summaryStats 爬升 (126m)', dbRestSt.elevGain);
+
+  // 累计爬升 & 最高海拔手动覆盖（含极小 maxEle 覆盖不破坏爬坡剖面/轨迹渐变渲染 + 纯汇总 DB 活动）
+  const ovrSt = Sticker.computeStats(tTrack, 0, 4, { elevGainOverride: 345, maxEleOverride: 50 });
+  ok(ovrSt.elevGain === 345 && ovrSt.maxEle === 50 && ovrSt.elevGainOverridden && ovrSt.maxEleOverridden, '手动覆盖累计爬升(345m)与最高海拔(50m)立即生效');
+  ok(ovrSt._rawMaxEle === 900 && ovrSt._rawMinEle === 100, '保留 _rawMinEle/_rawMaxEle 防止渲染渐变或剖面图变形');
+  const cvOvr = makeCanvasStub();
+  let ovrErr = null;
+  try {
+    Sticker.renderCanvas(cvOvr, tTrack, ovrSt, { preset: 'climb', routeColor: 'elev', metrics: ['distance', 'elevGain', 'maxEle'] });
+  } catch (e) { ovrErr = e.message; }
+  const ovrTexts = cvOvr._ops.filter(o => o.op === 'text').map(o => o.txt);
+  ok(!ovrErr && ovrTexts.some(s => s.includes('345 m')) && ovrTexts.some(s => s.includes('50 m')), '手动覆盖数值立即渲染进透明贴图画布', ovrTexts);
+
+  const summaryOnlyDb = Sticker.parseDbActivity({
+    activity: { id: 888001, name: 'Indoor Ride', type: 'Ride', distance: 20000, moving_time: 2400, total_elevation_gain: 0 },
+    streams: {},
+  });
+  const sumOvrSt = Sticker.computeStats(summaryOnlyDb, 0, 0, { elevGainOverride: 420, maxEleOverride: 880 });
+  ok(sumOvrSt.elevGain === 420 && sumOvrSt.maxEle === 880, '无逐点流的纯汇总 DB 活动同样支持爬升/最高海拔手动覆盖', sumOvrSt);
+
+  // ---- 7. 自定义轨迹十六进制颜色校验、全版式配色与旧配置兼容 ----
+  ok(Sticker.normalizeHexColor('#38BDF8') === '#38bdf8', 'normalizeHexColor 规范化大写 6 位 hex');
+  ok(Sticker.normalizeHexColor('a855f7') === '#a855f7', 'normalizeHexColor 补全无 # 前缀 hex');
+  ok(Sticker.normalizeHexColor('#3bf') === '#33bbff', 'normalizeHexColor 展开 3 位简写 hex');
+  ok(Sticker.normalizeHexColor('bad-hex') === null && Sticker.normalizeHexColor('#12345') === null, 'normalizeHexColor 拒绝非法色值');
+  ok(Sticker.resolveRouteColor('elev') === 'elev', 'resolveRouteColor 合法保留 elev');
+  ok(Sticker.resolveRouteColor('invalid') === '#fc4c02', 'resolveRouteColor 非法值兜底 #fc4c02');
+
+  function makeColorSpyCanvas() {
+    const strokes = [];
+    const fills = [];
+    const shadows = [];
+    const gradStops = [];
+    const ctx = {
+      _stroke: '',
+      _fill: '',
+      _shadow: '',
+      set strokeStyle(v) { this._stroke = v; },
+      get strokeStyle() { return this._stroke; },
+      set fillStyle(v) { this._fill = v; },
+      get fillStyle() { return this._fill; },
+      set shadowColor(v) { this._shadow = v; },
+      get shadowColor() { return this._shadow; },
+      clearRect() {}, save() {}, restore() {}, scale() {}, translate() {},
+      beginPath() {}, closePath() {}, moveTo() {}, lineTo() {}, arc() {}, arcTo() {},
+      setLineDash() {}, measureText: s => ({ width: String(s || '').length * 10 }),
+      stroke() { strokes.push(this._stroke); shadows.push(this._shadow); },
+      fill() { fills.push(this._fill); },
+      createLinearGradient() { return { addColorStop(o, c) { gradStops.push(c); } }; },
+      fillText() {}, strokeText() {},
+    };
+    return {
+      width: 0, height: 0,
+      getContext: () => ctx,
+      strokes, fills, shadows, gradStops,
+    };
+  }
+
+  const colorXml = `<?xml version="1.0" encoding="UTF-8"?>
+  <gpx version="1.1"><trk><name>Color Palette Ride</name><trkseg>
+    <trkpt lat="30.000" lon="120.000"><ele>100</ele><time>2026-12-01T08:00:00Z</time><extensions><power>210</power><hr>140</hr></extensions></trkpt>
+    <trkpt lat="30.010" lon="120.010"><ele>180</ele><time>2026-12-01T08:00:20Z</time><extensions><power>240</power><hr>152</hr></extensions></trkpt>
+    <trkpt lat="30.020" lon="120.005"><ele>260</ele><time>2026-12-01T08:00:40Z</time><extensions><power>260</power><hr>160</hr></extensions></trkpt>
+  </trkseg></trk></gpx>`;
+  const colorTrack = Sticker.parseGpxTrack(colorXml, 'color.gpx', GPX);
+  const colorSt = Sticker.computeStats(colorTrack, 0, 2);
+
+  let customAllOk = true;
+  for (const p of Sticker.PRESETS) {
+    const cv = makeColorSpyCanvas();
+    Sticker.renderCanvas(cv, colorTrack, colorSt, { preset: p.id, routeColor: '8b5cf6', textTheme: 'light' });
+    if (!cv.strokes.some(s => String(s).toLowerCase() === '#8b5cf6')) customAllOk = false;
+  }
+  ok(customAllOk, '全部 17 套版式均真实应用自定义十六进制轨迹色 (#8b5cf6)');
+
+  // 3 位简写色值渲染 + climb 剖面渐变成对生效
+  const cvClimbCustom = makeColorSpyCanvas();
+  Sticker.renderCanvas(cvClimbCustom, colorTrack, colorSt, { preset: 'climb', routeColor: '#3bf' });
+  ok(cvClimbCustom.strokes.includes('#33bbff'), 'climb 版式 3 位简写自定义色 (#3bf → #33bbff) 生效', cvClimbCustom.strokes);
+  ok(cvClimbCustom.gradStops.some(c => c.startsWith('rgba(51,187,255,')), 'climb 剖面填充渐变同步使用自定义色', cvClimbCustom.gradStops);
+
+  // receipt 白纸兜底 vs 深纸保留 + frostedCard 深/亮高光适配
+  const cvReceiptLight = makeColorSpyCanvas();
+  Sticker.renderCanvas(cvReceiptLight, colorTrack, colorSt, { preset: 'receipt', routeColor: '#fefefe', textTheme: 'light' });
+  ok(cvReceiptLight.strokes.includes('#fc4c02') && !cvReceiptLight.strokes.includes('#fefefe'), 'receipt 浅色纸张对近白自定义色自动回退高对比橙');
+  const cvReceiptDark = makeColorSpyCanvas();
+  Sticker.renderCanvas(cvReceiptDark, colorTrack, colorSt, { preset: 'receipt', routeColor: '#ffffff', textTheme: 'dark' });
+  ok(cvReceiptDark.strokes.includes('#ffffff'), 'receipt 深色纸张保留纯白轨迹线', cvReceiptDark.strokes);
+
+  // 极深/极浅自定义轨迹自适应投影描边协调
+  const cvDarkRoute = makeColorSpyCanvas();
+  Sticker.renderCanvas(cvDarkRoute, colorTrack, colorSt, { preset: 'classic', routeColor: '#111827', textTheme: 'light' });
+  ok(cvDarkRoute.strokes.includes('#111827') && cvDarkRoute.shadows.includes('rgba(255,255,255,0.42)'), '极深自定义轨迹在深色默认主题下自动补浅色外轮廓投影');
+  const cvBrightRoute = makeColorSpyCanvas();
+  Sticker.renderCanvas(cvBrightRoute, colorTrack, colorSt, { preset: 'classic', routeColor: '#f8fafc', textTheme: 'dark' });
+  ok(cvBrightRoute.strokes.includes('#f8fafc') && cvBrightRoute.shadows.includes('rgba(0,0,0,0.38)'), '极浅自定义轨迹在浅底主题下自动补深色阴影');
+
+  // 非法旧配置与 elev 海拔渐变兼容
+  const cvBadRc = makeColorSpyCanvas();
+  Sticker.renderCanvas(cvBadRc, colorTrack, colorSt, { preset: 'hud', routeColor: 'not-a-hex' });
+  ok(cvBadRc.strokes.includes('#fc4c02'), '非法 routeColor 配置安全回退默认橙 (#fc4c02)');
+  const cvElevRc = makeColorSpyCanvas();
+  Sticker.renderCanvas(cvElevRc, colorTrack, colorSt, { preset: 'classic', routeColor: 'elev' });
+  ok(cvElevRc.strokes.some(s => String(s).startsWith('rgb(')), '旧配置 elev 海拔渐变渲染依然正常');
+
+  // ---- 8. 预览/照片拖拽居中磁吸识别（含可见像素视觉中心补偿）----
+  const snBoth = Sticker.snapDragCenter(1.4, -1.2, 1.8, 1.8, false);
+  ok(snBoth.x === 0 && snBoth.y === 0 && snBoth.snapX && snBoth.snapY, '阈值内同时触发水平+垂直居中磁吸', snBoth);
+  const snXOnly = Sticker.snapDragCenter(-0.9, 15.2, 1.5, 1.5, false);
+  ok(snXOnly.x === 0 && snXOnly.y === 15.2 && snXOnly.snapX && !snXOnly.snapY, '仅 X 靠近中心时只磁吸水平居中', snXOnly);
+  const snOut = Sticker.snapDragCenter(12, -14, 9, 9, false);
+  ok(snOut.x === 12 && snOut.y === -14 && !snOut.snapX && !snOut.snapY, '超出阈值后顺滑脱离磁吸', snOut);
+  const snBypass = Sticker.snapDragCenter(1.2, -0.8, 2.0, 2.0, true);
+  ok(snBypass.x === 1.2 && snBypass.y === -0.8 && !snBypass.snapX && !snBypass.snapY, '按住 Alt (bypass=true) 时跳过磁吸保留微调值', snBypass);
+
+  // 偏置可见内容的视觉中心测量 + 非零视觉中心目标磁吸
+  const fakeVisW = 100, fakeVisH = 200;
+  const fakePixels = new Uint8ClampedArray(fakeVisW * fakeVisH * 4);
+  for (let y = 10; y <= 90; y++) {
+    for (let x = 20; x <= 80; x++) {
+      fakePixels[(y * fakeVisW + x) * 4 + 3] = 255;
+    }
+  }
+  const fakeVisCanvas = {
+    width: fakeVisW,
+    height: fakeVisH,
+    getContext: () => ({ getImageData: () => ({ data: fakePixels }) }),
+  };
+  const vc = Sticker.measureCanvasVisualCenter(fakeVisCanvas);
+  ok(near(vc.cx, 0.5, 0.03) && near(vc.cy, 0.25, 0.03), '偏上绘制内容测得真实视觉垂直中心 (~0.25)', vc);
+  const snVis = Sticker.snapDragCenter(0.5, 19.2, 1.8, 1.8, false, 0, 20.0);
+  ok(snVis.x === 0 && snVis.y === 20 && snVis.snapX && snVis.snapY, '按视觉中心目标偏移(+20%)准确磁吸垂直居中', snVis);
 }
 
 console.log(`\n=== ${pass} 通过 / ${fail} 失败 ===`);

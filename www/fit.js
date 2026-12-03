@@ -1431,6 +1431,35 @@ ${trkpts}
     const { pts } = collectAllPosition(tagDefs(parse(u8)));
     return { count: pts.length, pts };
   }
+  function writeDualAltitude(m, ele) {
+    // 65534 为 uint16 最大合法值（65535 是无效哨兵），覆盖 -100m ~ 13006.8m
+    const raw = Math.max(0, Math.min(65534, Math.round(ele * 5 + 500)));
+    let defChanged = false;
+    for (const num of ELE_FIELDS) {
+      if (!m.fields.find(x => x.num === num)) {
+        m.fields = m.fields.concat([{ num, size: num === 78 ? 4 : 2, base: num === 78 ? 6 : 4 }]);
+        defChanged = true;
+      }
+      m.data[num] = raw;
+    }
+    if (defChanged) m.__defKey = defKey(m.global, m.fields, m.dev);
+  }
+  // 海拔改写后清掉原文件 session(22/23) 与 lap(21/22) 的旧累计爬升/下降：
+  // 1) summarize() 随即将按修改后的 record 重算真实爬升；
+  // 2) Strava 对产物 21/22 有 256 倍读取 bug，省略后平台自动从 78/2 record 重算。
+  function clearSummaryAscent(messages) {
+    for (const m of messages) {
+      if (m.type !== 'data') continue;
+      const drop = m.global === MSG.session ? [22, 23] : (m.global === MSG.lap ? [21, 22] : null);
+      if (!drop) continue;
+      const kept = m.fields.filter(f => !drop.includes(f.num));
+      if (kept.length !== m.fields.length) {
+        m.fields = kept;
+        for (const num of drop) delete m.data[num];
+        m.__defKey = defKey(m.global, kept, m.dev);
+      }
+    }
+  }
   // 把 eles（与 allPositionTargets 的 pts 一一对应）整条重写进 78/2——
   // 修停表气压漂移与基准偏移（Strava「校准海拔」同思路）。缺失海拔字段的
   // record 现场补上双字段。由 UI 层先做窗口平滑（DEM 是 ~11m 网格量化值）。
@@ -1442,17 +1471,13 @@ ${trkpts}
     msgs.forEach((m, i) => {
       const ele = eles[i];
       if (ele == null || !Number.isFinite(ele)) return;
-      const raw = Math.max(0, Math.min(65535, Math.round(ele * 5 + 500)));
-      for (const num of ELE_FIELDS) {
-        if (!m.fields.find(x => x.num === num)) {
-          m.fields = m.fields.concat([{ num, size: num === 78 ? 4 : 2, base: 4 }]);
-          m.__defKey = defKey(m.global, m.fields, m.dev);
-        }
-        m.data[num] = raw;
-      }
+      writeDualAltitude(m, ele);
       count++;
     });
     if (!count) return { bytes: null, count: 0 };
+    addEnhancedAltitude(p.messages);
+    addLegacyAltitude(p.messages);
+    clearSummaryAscent(p.messages);
     return { bytes: serialize(p.messages, { protocolVer: p.protocolVer, stripDev: true }), count };
   }
   function applyElevation(u8, eles) {
@@ -1463,7 +1488,7 @@ ${trkpts}
     msgs.forEach((m, i) => {
       const ele = eles[i];
       if (ele == null || !Number.isFinite(ele)) return;
-      const raw = Math.round(ele * 5 + 500);
+      const raw = Math.max(0, Math.min(65534, Math.round(ele * 5 + 500)));
       for (const num of ELE_FIELDS) {
         if (!m.fields.find(x => x.num === num)) continue;
         m.data[num] = raw;
@@ -1473,7 +1498,196 @@ ${trkpts}
     if (!count) return { bytes: null, count: 0 };
     addEnhancedAltitude(p.messages);   // 平台优先读 enhanced_altitude(78) 算爬升
     addLegacyAltitude(p.messages);     // 双写 field 2（只认老字段的解析层防地形模型兜底）
+    clearSummaryAscent(p.messages);
     return { bytes: serialize(p.messages, { protocolVer: p.protocolVer, stripDev: true }), count };
+  }
+
+  // ======================= 工具 6.5：手动海拔校准（隧道 / 区段插值 / 整体偏移） =======================
+  // 遍历全部 record（不要求有 GPS：隧道内 GPS 经常缺失但里程/时间仍在推进），
+  // 按 REC.distance（缺失时按 GPS haversine 续算）累计每条记录的里程 cumKm。
+  function collectRecordMetrics(p) {
+    const recs = p.messages.filter(m => m.type === 'data' && m.global === MSG.record);
+    const rows = [];
+    let accCm = 0, gpsAccCm = 0, segPrev = null, prevPos = null, prevTs = null, tsIdx = 0;
+    for (let i = 0; i < recs.length; i++) {
+      const r = recs[i];
+      const d = r.data;
+      const ts = d[REC.timestamp];
+      const curTsIdx = ts != null ? tsIdx++ : null;
+      const la = d[REC.position_lat], lo = d[REC.position_long];
+      let pos = null;
+      if (la != null && lo != null) {
+        const lat = la / SEMI, lon = lo / SEMI;
+        if (validLatLon(lat, lon)) pos = [lat, lon];
+      }
+      let v = d[REC.distance];
+      if (v != null && segPrev != null && v < segPrev && isTransientDistDrop(recs, i, segPrev, false)) {
+        v = null;
+      }
+      if (v != null && Number.isFinite(v)) {
+        if (segPrev == null) accCm += gpsAccCm;
+        else if (v >= segPrev) accCm += (v - segPrev);
+        else if (prevPos && pos) accCm += Math.round(haversineM(prevPos[0], prevPos[1], pos[0], pos[1]) * 100);
+        gpsAccCm = 0;
+        segPrev = v;
+      } else if (prevPos && pos) {
+        const gap = ts != null && prevTs != null && ts - prevTs >= 60;
+        if (!gap) gpsAccCm += Math.round(haversineM(prevPos[0], prevPos[1], pos[0], pos[1]) * 100);
+      }
+      if (pos) prevPos = pos;
+      if (ts != null) prevTs = ts;
+      rows.push({
+        m: r,
+        recIdx: i,
+        tsIdx: curTsIdx,
+        cumKm: (accCm + gpsAccCm) / 100000,
+        ele: eleOf(d),
+      });
+    }
+    return rows;
+  }
+
+  function rangeIndexBounds(rows, startKm, endKm) {
+    if (!rows.length) return null;
+    const totalKm = rows[rows.length - 1].cumKm;
+    const loKm = Math.max(0, Number.isFinite(Number(startKm)) ? Number(startKm) : 0);
+    const hiKm = (endKm == null || endKm === '') ? totalKm : Number(endKm);
+    if (!Number.isFinite(hiKm)) throw new Error('无效的终点里程');
+    if (hiKm < loKm) throw new Error('终点里程不能小于起点里程');
+    const eps = 1e-6;
+    let firstIn = -1, lastIn = -1;
+    for (let i = 0; i < rows.length; i++) {
+      const k = rows[i].cumKm;
+      if (k >= loKm - eps && k <= hiKm + eps) {
+        if (firstIn < 0) firstIn = i;
+        lastIn = i;
+      }
+    }
+    return { loKm, hiKm, totalKm, firstIn, lastIn };
+  }
+
+  function findEdgeElevations(rows, bounds) {
+    if (!bounds || bounds.firstIn < 0) return { startEle: null, endEle: null, pointCount: 0 };
+    const { firstIn, lastIn } = bounds;
+    let startEle = null, endEle = null;
+    for (let i = firstIn - 1; i >= 0; i--) {
+      if (rows[i].ele != null && Number.isFinite(rows[i].ele)) { startEle = rows[i].ele; break; }
+    }
+    if (startEle == null) {
+      for (let i = firstIn; i <= lastIn; i++) {
+        if (rows[i].ele != null && Number.isFinite(rows[i].ele)) { startEle = rows[i].ele; break; }
+      }
+    }
+    for (let i = lastIn + 1; i < rows.length; i++) {
+      if (rows[i].ele != null && Number.isFinite(rows[i].ele)) { endEle = rows[i].ele; break; }
+    }
+    if (endEle == null) {
+      for (let i = lastIn; i >= firstIn; i--) {
+        if (rows[i].ele != null && Number.isFinite(rows[i].ele)) { endEle = rows[i].ele; break; }
+      }
+    }
+    return { startEle, endEle, pointCount: lastIn - firstIn + 1 };
+  }
+
+  function elevationInfo(u8, maxSamples = 600) {
+    const p = parseReadonly(u8);
+    const rows = collectRecordMetrics(p);
+    if (!rows.length) return { points: 0, totalKm: 0, hasEle: false, minEle: null, maxEle: null, gain: 0, loss: 0, samples: [] };
+    const totalKm = rows[rows.length - 1].cumKm;
+    let minEle = null, maxEle = null, hasEle = false;
+    for (const r of rows) {
+      if (r.ele == null) continue;
+      hasEle = true;
+      if (minEle === null || r.ele < minEle) minEle = r.ele;
+      if (maxEle === null || r.ele > maxEle) maxEle = r.ele;
+    }
+    const gl = hasEle ? elevationGainLoss(rows.map(r => r.m)) : { gain: 0, loss: 0 };
+    const n = Math.max(2, Math.floor(maxSamples) || 600);
+    const samples = [];
+    if (rows.length <= n) {
+      for (const r of rows) samples.push({ cumKm: r.cumKm, ele: r.ele, ts: r.m.data[REC.timestamp] ?? null });
+    } else {
+      for (let i = 0; i < n; i++) {
+        const idx = Math.round(i * (rows.length - 1) / (n - 1));
+        const r = rows[idx];
+        samples.push({ cumKm: r.cumKm, ele: r.ele, ts: r.m.data[REC.timestamp] ?? null });
+      }
+    }
+    return { points: rows.length, totalKm, hasEle, minEle, maxEle, gain: gl.gain, loss: gl.loss, samples };
+  }
+
+  function edgeElevations(u8, startKm = 0, endKm = null) {
+    const p = parseReadonly(u8);
+    const rows = collectRecordMetrics(p);
+    if (!rows.length) return { startEle: null, endEle: null, pointCount: 0, totalKm: 0 };
+    const b = rangeIndexBounds(rows, startKm, endKm);
+    const res = findEdgeElevations(rows, b);
+    return { ...res, totalKm: b.totalKm };
+  }
+
+  function kmRangeForTsIndices(u8, i0, i1) {
+    const p = parseReadonly(u8);
+    const rows = collectRecordMetrics(p);
+    let startKm = null, endKm = null;
+    for (const r of rows) {
+      if (r.tsIdx == null) continue;
+      if (r.tsIdx >= i0 && startKm == null) startKm = r.cumKm;
+      if (r.tsIdx <= i1) endKm = r.cumKm;
+    }
+    if (startKm == null || endKm == null) return null;
+    return { startKm, endKm };
+  }
+
+  function manualCalibrateElevation(u8, opts = {}) {
+    const p = tagDefs(parse(u8));
+    const rows = collectRecordMetrics(p);
+    if (!rows.length) return { bytes: null, count: 0, totalKm: 0 };
+    const { startKm = 0, endKm = null, mode = 'interp', startEle = null, endEle = null, offsetM = 0 } = opts || {};
+    const b = rangeIndexBounds(rows, startKm, endKm);
+    if (b.firstIn < 0) return { bytes: null, count: 0, totalKm: b.totalKm };
+
+    let count = 0;
+    if (mode === 'offset') {
+      const delta = Number(offsetM);
+      if (!Number.isFinite(delta)) throw new Error('无效的海拔偏移值');
+      for (let i = b.firstIn; i <= b.lastIn; i++) {
+        const r = rows[i];
+        if (r.ele == null || !Number.isFinite(r.ele)) continue;
+        writeDualAltitude(r.m, r.ele + delta);
+        count++;
+      }
+    } else {
+      const sEle = (startEle != null && startEle !== '' && Number.isFinite(Number(startEle))) ? Number(startEle) : null;
+      const eEle = (endEle != null && endEle !== '' && Number.isFinite(Number(endEle))) ? Number(endEle) : null;
+      if (sEle == null && eEle == null) throw new Error('请输入起点或终点海拔');
+      const span = b.hiKm - b.loKm;
+      for (let i = b.firstIn; i <= b.lastIn; i++) {
+        const r = rows[i];
+        let val;
+        if (sEle != null && eEle == null) val = sEle;
+        else if (eEle != null && sEle == null) val = eEle;
+        else if (span <= 1e-9) val = sEle;
+        else {
+          const frac = Math.max(0, Math.min(1, (r.cumKm - b.loKm) / span));
+          val = sEle + (eEle - sEle) * frac;
+        }
+        writeDualAltitude(r.m, val);
+        count++;
+      }
+    }
+
+    if (!count) return { bytes: null, count: 0, totalKm: b.totalKm };
+    addEnhancedAltitude(p.messages);
+    addLegacyAltitude(p.messages);
+    clearSummaryAscent(p.messages);
+    const gl = elevationGainLoss(rows.map(r => r.m));
+    return {
+      bytes: serialize(p.messages, { protocolVer: p.protocolVer, stripDev: true }),
+      count,
+      totalKm: b.totalKm,
+      gain: gl.gain,
+      loss: gl.loss,
+    };
   }
 
   // ======================= 工具 7：传感器导入（从另一个 FIT 借数据） =======================
@@ -1854,6 +2068,7 @@ ${trkpts}
     fitToUnix, unixToFit, FIT_EPOCH,
     stripFields, split, splitAt, gapIndices, combine, toGpx, toTcx, summarize, trackPoints, cropRange, trackPointsIndexed,
     fixGcj02, elevationTargets, applyElevation, allPositionTargets, rewriteElevation,
+    elevationInfo, edgeElevations, kmRangeForTsIndices, manualCalibrateElevation,
     importSensors, stickerData,
   };
 })();

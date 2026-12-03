@@ -332,6 +332,12 @@ body:has(#tab-sticker.active) .wrap{max-width:min(1380px,97vw);padding-bottom:18
 .stk-stage{position:relative;border-radius:12px;border:1px solid var(--border-subtle);height:clamp(310px,calc(100vh - 435px),560px);display:flex;align-items:center;justify-content:center;padding:10px;overflow:hidden;background:#14161c}
 .stk-photo-frame{position:relative;overflow:hidden;border-radius:8px;box-shadow:0 10px 30px rgba(0,0,0,.42);line-height:0;flex:0 0 auto;cursor:grab;touch-action:none}
 .stk-photo-frame.dragging{cursor:grabbing}
+.stk-snap-guide{position:absolute;pointer-events:none;z-index:8;opacity:0;transition:opacity .08s}
+.stk-snap-guide.on{opacity:1}
+.stk-snap-v{top:0;bottom:0;left:50%;width:0;border-left:1.5px dashed #ff5a1f;filter:drop-shadow(0 0 2px rgba(0,0,0,.85)) drop-shadow(0 0 1px rgba(255,255,255,.75))}
+.stk-snap-h{left:0;right:0;top:50%;height:0;border-top:1.5px dashed #ff5a1f;filter:drop-shadow(0 0 2px rgba(0,0,0,.85)) drop-shadow(0 0 1px rgba(255,255,255,.75))}
+.stk-snap-badge{position:absolute;top:8px;left:50%;transform:translateX(-50%);pointer-events:none;z-index:9;padding:2px 8px;border-radius:999px;background:rgba(15,23,42,.82);color:#fff;font-size:11px;font-weight:700;line-height:1.4;letter-spacing:.02em;border:1px solid rgba(255,90,31,.7);opacity:0;transition:opacity .08s;white-space:nowrap}
+.stk-snap-badge.on{opacity:1}
 .stk-stage:not([data-bg="photo"]) .stk-photo-frame{outline:1px dashed rgba(255,255,255,.28)}
 .stk-stage[data-bg="checker"] .stk-photo-frame{background-color:#262930;background-image:linear-gradient(45deg,#31353e 25%,transparent 25%),linear-gradient(-45deg,#31353e 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#31353e 75%),linear-gradient(-45deg,transparent 75%,#31353e 75%);background-size:24px 24px;background-position:0 0,0 12px,12px -12px,-12px 0}
 .stk-stage[data-bg="dark"] .stk-photo-frame{background:linear-gradient(145deg,#0f172a,#1e293b)}
@@ -345,9 +351,39 @@ body:has(#tab-sticker.active) .wrap{max-width:min(1380px,97vw);padding-bottom:18
 .stk-itab:hover{color:var(--text)}
 .stk-itab.on{background:var(--surface);color:var(--text);box-shadow:var(--shadow-sm)}
 .stk-itab span{font-size:11px;font-weight:600;color:var(--text-3)}
-.stk-mini-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 9px;border-radius:8px;background:var(--tertiary);font-size:11.5px;color:var(--text-2);margin-bottom:4px}
+.stk-mini-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 10px;border-radius:9px;background:var(--tertiary);font-size:11.5px;color:var(--text-2);margin-bottom:8px}
 .stk-mini-bar b{color:var(--viz);font-variant-numeric:tabular-nums}
-.stk-ctrl-row{display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin-top:5px}
+.stk-sec{border:1px solid var(--border-subtle);border-radius:10px;background:color-mix(in srgb,var(--tertiary) 45%,transparent);padding:9px 11px;display:flex;flex-direction:column;gap:8px;margin-top:8px}
+.stk-pick-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+@media (max-width:520px){.stk-pick-grid{grid-template-columns:1fr}}
+.stk-pick-btn{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;padding:6px 10px;border:1px solid var(--border-subtle);border-radius:9px;background:var(--surface);color:var(--text);cursor:pointer;font-family:inherit;transition:border-color .14s,box-shadow .14s;min-width:0;text-align:left}
+.stk-pick-btn:hover{border-color:var(--border-strong)}
+.stk-pick-btn.on{border-color:var(--brand,#fc4c02);box-shadow:0 0 0 1px color-mix(in srgb,var(--brand,#fc4c02) 35%,transparent)}
+.stk-pick-meta{display:flex;flex-direction:column;gap:1px;min-width:0}
+.stk-pick-k{font-size:10.5px;font-weight:600;color:var(--text-3)}
+.stk-pick-v{font-size:12px;font-weight:700;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stk-pick-chev{width:14px;height:14px;color:var(--text-3);flex:0 0 14px;transition:transform .15s}
+.stk-pick-btn.on .stk-pick-chev{transform:rotate(180deg);color:var(--brand,#fc4c02)}
+.stk-drawer{padding:8px;border:1px solid var(--border-subtle);border-radius:9px;background:var(--surface)}
+.stk-ctrl-row{display:flex;align-items:center;gap:6px 8px;flex-wrap:wrap}
+.stk-ctrl-block{margin-top:6px}
+.stk-ctrl-head{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:4px}
+.stk-ctrl-head .stk-lbl{width:auto;flex:0 0 auto}
+.stk-ctrl-cur{font-size:11px;font-weight:600;color:var(--text-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stk-preset-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(122px,1fr));gap:5px;max-height:196px;overflow-y:auto;padding-right:2px}
+.stk-preset-opt{display:flex;align-items:center;gap:6px;border:1px solid var(--border-subtle);background:var(--tertiary);color:var(--text-2);font-size:11.5px;font-weight:600;padding:6px 8px;border-radius:8px;cursor:pointer;transition:all .12s;text-align:left;min-width:0}
+.stk-preset-opt:hover{border-color:var(--border-strong);color:var(--text)}
+.stk-preset-opt.on{background:var(--brand,#fc4c02);border-color:var(--brand,#fc4c02);color:#fff}
+.stk-p-ic{width:20px;height:16px;flex:0 0 20px;display:inline-flex;align-items:center;justify-content:center;opacity:.85}
+.stk-preset-opt.on .stk-p-ic{opacity:1}
+.stk-p-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.stk-font-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:5px;max-height:196px;overflow-y:auto;padding-right:2px}
+.stk-font-opt{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;border:1px solid var(--border-subtle);background:var(--tertiary);color:var(--text-2);padding:5px 4px;border-radius:8px;cursor:pointer;transition:all .12s;min-width:0;line-height:1.15}
+.stk-font-opt:hover{border-color:var(--border-strong);color:var(--text)}
+.stk-font-opt.on{background:var(--brand,#fc4c02);border-color:var(--brand,#fc4c02);color:#fff}
+.stk-f-sample{font-size:13.5px;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.stk-font-opt.on .stk-f-sample{color:#fff}
+.stk-f-name{font-size:10px;font-weight:600;opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 .stk-lbl{font-size:11.5px;font-weight:600;color:var(--text-3);width:54px;flex:0 0 54px}
 .stk-pills{display:flex;gap:4px;flex-wrap:wrap}
 .stk-pill{border:1px solid var(--border-subtle);background:var(--tertiary);color:var(--text-2);font-size:11.5px;font-weight:600;padding:3px 9px;border-radius:8px;cursor:pointer;transition:all .12s}
@@ -356,6 +392,18 @@ body:has(#tab-sticker.active) .wrap{max-width:min(1380px,97vw);padding-bottom:18
 .stk-swatches{display:flex;gap:7px;flex-wrap:wrap;align-items:center}
 .stk-swatch{width:22px;height:22px;border-radius:50%;border:2px solid rgba(128,128,128,.35);cursor:pointer;transition:transform .12s,box-shadow .12s}
 .stk-swatch.on{transform:scale(1.14);border-color:#fff;box-shadow:0 0 0 2px var(--brand,#fc4c02)}
+.stk-color-custom{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}
+.stk-color-pick{position:relative;display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:50%;padding:2px;background:conic-gradient(#ef4444,#facc15,#22c55e,#06b6d4,#6366f1,#ec4899,#ef4444);cursor:pointer;flex-shrink:0;transition:transform .12s,box-shadow .12s}
+.stk-color-pick:hover{transform:scale(1.08)}
+.stk-color-pick.on{transform:scale(1.14);box-shadow:0 0 0 2px var(--brand,#fc4c02)}
+.stk-color-pick input[type="color"]{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;border:0;padding:0;margin:0}
+.stk-swatch-custom{width:100%;height:100%;border-radius:50%;border:2px solid var(--surface,#fff);display:block;pointer-events:none}
+.stk-custom-btn{display:inline-flex;align-items:center;gap:5px}
+.stk-custom-dot{width:9px;height:9px;border-radius:50%;border:1px solid rgba(128,128,128,.45);flex-shrink:0}
+.stk-custom-btn.on .stk-custom-dot{border-color:rgba(255,255,255,.85)}
+.stk-hex-input{width:76px;background:var(--tertiary);border:1px solid var(--border-subtle);border-radius:8px;padding:3px 7px;font-size:11.5px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-weight:600;color:var(--text);outline:none;transition:border-color .15s,box-shadow .15s}
+.stk-hex-input:focus{border-color:var(--brand,#fc4c02)}
+.stk-hex-input.invalid{border-color:var(--err,#dc2626);box-shadow:0 0 0 2px var(--err-soft,rgba(220,38,38,.12))}
 .stk-mchips{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
 .stk-mchip{display:inline-flex;align-items:center;gap:5px;padding:4px 9px;border-radius:8px;border:1px solid var(--border-subtle);background:var(--tertiary);font-size:11.5px;color:var(--text-2);cursor:pointer;user-select:none}
 .stk-mchip.on{border-color:color-mix(in srgb,var(--brand,#fc4c02) 55%,transparent);background:color-mix(in srgb,var(--brand,#fc4c02) 10%,transparent);color:var(--text)}
@@ -364,9 +412,18 @@ body:has(#tab-sticker.active) .wrap{max-width:min(1380px,97vw);padding-bottom:18
 .stk-cp-del{border:0;background:transparent;color:var(--text-3);cursor:pointer;font-size:13px;line-height:1;padding:0 2px}
 .stk-cp-del:hover{color:#ef4444}
 .stk-cp-add{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:8px}
+.stk-head-actions{margin-left:auto;display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}
+.stk-cal-tag{margin-left:auto;font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;background:color-mix(in srgb,var(--brand,#fc4c02) 12%,transparent);color:var(--brand,#fc4c02)}
+.stk-ele-bar{display:flex;align-items:center;gap:6px 10px;flex-wrap:wrap;margin-top:8px;padding:7px 9px;border:1px solid var(--border-subtle);border-radius:9px;background:var(--tertiary)}
+.stk-ele-lbl{font-size:11.5px;font-weight:650;color:var(--text-2);white-space:nowrap}
+.stk-ele-field{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;color:var(--text-2)}
+.stk-ele-field input{width:76px;background:var(--surface);border:1px solid var(--border-subtle);border-radius:7px;padding:3px 7px;font-size:12px;font-weight:650;color:var(--text);outline:none;font-variant-numeric:tabular-nums}
+.stk-ele-field input:focus{border-color:var(--brand,#fc4c02)}
 .stk-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px;padding-top:10px;border-top:1px solid var(--border-subtle)}
 .fit-ele-head .btn{padding:3px 10px;font-size:11.5px}
-.fit-ele-body{min-height:40px}
+.fit-ele-body{position:relative;min-height:40px;user-select:none}
+.fit-ele-body svg{cursor:crosshair}
+.fit-ele-body .prof-tip{position:absolute;transform:translate(-50%,-110%);background:var(--text);color:var(--surface);font-size:11px;font-weight:600;padding:3px 8px;border-radius:7px;white-space:nowrap;pointer-events:none;opacity:0;transition:opacity .1s;font-variant-numeric:tabular-nums;z-index:5}
 .tm-float-ele{width:400px;max-width:calc(100vw - 32px);padding:8px 10px 6px}
 .tm-float-ele .fit-ele-head{gap:4px;margin-bottom:0}
 .tm-float-ele .fit-ele-head .btn{padding:2px 7px;font-size:10.5px}
@@ -705,6 +762,34 @@ html[data-theme="dark"] .subtab.active{box-shadow:none;outline:1px solid var(--b
 .modal .upd-prog-bar{height:100%;background:var(--accent);border-radius:3px;transition:width .3s}
 .modal .btn.danger{background:var(--err);border-color:transparent;color:#fff;box-shadow:0 2px 12px -2px rgba(220,38,38,.5)}
 .modal .btn.danger:hover{background:var(--err);opacity:.9}
+/* 手动海拔校准弹窗 */
+.modal.ele-modal{width:min(580px,95vw);max-height:min(92vh,760px)}
+.ele-modal-sub{font-size:12px;color:var(--text-3);margin:-2px 0 10px;font-variant-numeric:tabular-nums}
+.ele-chart-box{border:1px solid var(--border-subtle);border-radius:10px;background:var(--tertiary);padding:8px 10px 6px;margin-bottom:10px;user-select:none}
+.ele-chart-box svg{display:block;width:100%;cursor:crosshair}
+.ele-chart-foot{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;margin-top:4px;font-size:11px;color:var(--text-3);font-variant-numeric:tabular-nums}
+.ele-legends{display:inline-flex;align-items:center;gap:10px}
+.ele-legend{display:inline-flex;align-items:center;gap:4px}
+.ele-legend i{width:12px;height:2px;display:inline-block;border-radius:2px}
+.ele-legend i.dash{background:none;border-top:2px dashed #10b981;height:0}
+.ele-row{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;margin-bottom:8px}
+.ele-lbl{font-size:12px;font-weight:650;color:var(--text-2);min-width:66px}
+.ele-pills{display:inline-flex;gap:4px;flex-wrap:wrap}
+.ele-pill{border:1px solid var(--border-subtle);background:var(--tertiary);color:var(--text-2);font-size:12px;font-weight:600;padding:4px 10px;border-radius:8px;cursor:pointer;transition:all .12s;font-family:inherit}
+.ele-pill:hover{border-color:var(--border-strong);color:var(--text)}
+.ele-pill.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.ele-quick{display:inline-flex;gap:5px;flex-wrap:wrap;margin-left:auto}
+.ele-quick .btn{padding:3px 8px;font-size:11px}
+.ele-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px}
+@media (max-width:480px){.ele-grid{grid-template-columns:1fr}}
+.ele-field{display:flex;flex-direction:column;gap:4px}
+.ele-field label{font-size:11.5px;color:var(--text-2);font-weight:600;display:flex;align-items:center;justify-content:space-between;gap:6px}
+.ele-field input{width:100%;box-sizing:border-box;background:var(--tertiary);border:1px solid var(--border-subtle);border-radius:8px;padding:7px 10px;font-size:13px;color:var(--text);outline:none;font-variant-numeric:tabular-nums}
+.ele-field input:focus{border-color:var(--accent)}
+.ele-field input:disabled{opacity:.6;cursor:not-allowed}
+.ele-link-btn{border:0;background:none;padding:0;color:var(--accent);font-size:11px;font-weight:600;cursor:pointer;font-family:inherit}
+.ele-link-btn:hover{text-decoration:underline}
+.ele-hint{font-size:11.5px;color:var(--text-3);line-height:1.55;margin:2px 0 12px}
 /* 会话/模型 下拉弹层(锚定按钮下方) */
 .pop-anchor{position:relative;display:inline-flex}
 .pop-list{position:absolute;left:0;top:calc(100% + 8px);z-index:60;min-width:240px;max-width:340px;max-height:340px;overflow-y:auto;background:var(--surface);border:1px solid var(--border-subtle);border-radius:14px;padding:6px;box-shadow:var(--shadow);display:none}
@@ -1510,6 +1595,9 @@ html[data-theme="dark"] .subtab.active{box-shadow:none;outline:1px solid var(--b
                 <div class="stk-photo-frame" id="stkPhotoFrame">
                   <img id="stkPhotoImg" alt="">
                   <canvas id="stkCanvas"></canvas>
+                  <div class="stk-snap-guide stk-snap-v" id="stkSnapGuideV" aria-hidden="true"></div>
+                  <div class="stk-snap-guide stk-snap-h" id="stkSnapGuideH" aria-hidden="true"></div>
+                  <div class="stk-snap-badge" id="stkSnapBadge" aria-hidden="true"></div>
                 </div>
               </div>
               <div class="tt" id="stkStageNote" style="margin-top:6px" data-i18n="stk_bgExportNote">注：背景仅作预览效果参照，导出和复制的 PNG 始终为真正透明底。</div>
@@ -1545,85 +1633,123 @@ html[data-theme="dark"] .subtab.active{box-shadow:none;outline:1px solid var(--b
                   <span id="stkStyleSummary">-</span>
                   <button type="button" class="stk-pill" onclick="StickerUI.setInspectorTab('crop')" data-i18n="stk_goCrop">地图裁切/改指标 →</button>
                 </div>
-                <div class="stk-ctrl-row">
-                  <span class="stk-lbl" data-i18n="stk_preset">版式</span>
-                  <div class="stk-pills" id="stkPresetList"></div>
-                </div>
-                <div class="stk-ctrl-row">
-                  <span class="stk-lbl" data-i18n="stk_brandLbl">品牌标</span>
-                  <div class="stk-pills" id="stkBrandList"></div>
-                </div>
-                <div class="stk-ctrl-row">
-                  <span class="stk-lbl" data-i18n="stk_fontLbl">字体</span>
-                  <div class="stk-pills" id="stkFontList"></div>
-                </div>
-                <div class="stk-ctrl-row">
-                  <span class="stk-lbl" data-i18n="stk_routeColor">轨迹色</span>
-                  <div class="stk-swatches" id="stkColorList"></div>
-                </div>
-                <div class="stk-ctrl-row">
-                  <span class="stk-lbl" data-i18n="stk_textStyle">文字风</span>
-                  <div class="stk-pills">
-                    <button type="button" class="stk-pill on" data-stk-theme="light" onclick="StickerUI.setTheme('light')" data-i18n="stk_themeLight">纯白投影</button>
-                    <button type="button" class="stk-pill" data-stk-theme="dark" onclick="StickerUI.setTheme('dark')" data-i18n="stk_themeDark">深黑浅晕</button>
-                    <button type="button" class="stk-pill" data-stk-theme="glass" onclick="StickerUI.setTheme('glass')" data-i18n="stk_themeGlass">微磨砂卡</button>
+
+                <div class="stk-sec">
+                  <div class="stk-pick-grid">
+                    <button type="button" class="stk-pick-btn" id="stkPresetToggle" onclick="StickerUI.togglePicker('preset')">
+                      <span class="stk-pick-meta">
+                        <span class="stk-pick-k" data-i18n="stk_preset">版式</span>
+                        <span class="stk-pick-v" id="stkPresetCur">-</span>
+                      </span>
+                      <svg class="stk-pick-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+                    </button>
+                    <button type="button" class="stk-pick-btn" id="stkFontToggle" onclick="StickerUI.togglePicker('font')">
+                      <span class="stk-pick-meta">
+                        <span class="stk-pick-k" data-i18n="stk_fontLbl">字体</span>
+                        <span class="stk-pick-v" id="stkFontCur">-</span>
+                      </span>
+                      <svg class="stk-pick-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+                    </button>
+                  </div>
+                  <div class="stk-drawer" id="stkPresetDrawer" style="display:none">
+                    <div class="stk-preset-grid" id="stkPresetList"></div>
+                  </div>
+                  <div class="stk-drawer" id="stkFontDrawer" style="display:none">
+                    <div class="stk-font-grid" id="stkFontList"></div>
+                  </div>
+                  <div class="stk-ctrl-row">
+                    <span class="stk-lbl" data-i18n="stk_routeColor">轨迹色</span>
+                    <div class="stk-swatches" id="stkColorWrap">
+                      <div class="stk-swatches" id="stkColorList"></div>
+                      <div class="stk-color-custom" id="stkCustomColorBox">
+                        <label class="stk-color-pick" id="stkCustomColorPickWrap" data-i18n-title="stk_customColorPick" title="打开取色器选择自定义颜色">
+                          <input type="color" id="stkCustomColorPicker" value="#38bdf8" oninput="StickerUI.setCustomColor(this.value, true)" onchange="StickerUI.setCustomColor(this.value, false)">
+                          <span class="stk-swatch-custom" id="stkCustomColorSwatch" style="background:#38bdf8"></span>
+                        </label>
+                        <button type="button" class="stk-pill stk-custom-btn" id="stkCustomColorBtn" onclick="StickerUI.activateCustomColor()" data-i18n-title="stk_customColorUse" title="点击激活当前自定义颜色"><span class="stk-custom-dot" id="stkCustomColorDot" style="background:#38bdf8"></span><span data-i18n="stk_customColor">自定义</span></button>
+                        <input type="text" class="stk-hex-input" id="stkCustomColorHex" value="#38bdf8" maxlength="7" spellcheck="false" autocomplete="off" placeholder="#rrggbb" data-i18n-title="stk_customColorHexTip" title="输入十六进制色值（如 #38bdf8）" oninput="StickerUI.onCustomHexInput(this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();if(StickerUI.commitCustomHex(this.value,false))this.blur();}" onblur="StickerUI.commitCustomHex(this.value, true)">
+                      </div>
+                    </div>
+                  </div>
+                  <div class="stk-ctrl-row">
+                    <span class="stk-lbl" data-i18n="stk_textStyle">文字风</span>
+                    <div class="stk-pills">
+                      <button type="button" class="stk-pill on" data-stk-theme="light" onclick="StickerUI.setTheme('light')" data-i18n="stk_themeLight">纯白投影</button>
+                      <button type="button" class="stk-pill" data-stk-theme="dark" onclick="StickerUI.setTheme('dark')" data-i18n="stk_themeDark">深黑浅晕</button>
+                      <button type="button" class="stk-pill" data-stk-theme="glass" onclick="StickerUI.setTheme('glass')" data-i18n="stk_themeGlass">微磨砂卡</button>
+                    </div>
+                    <span class="stk-lbl" style="width:auto;flex:0 0 auto;margin-left:6px" data-i18n="stk_lw">线宽</span>
+                    <div class="stk-pills">
+                      <button type="button" class="stk-pill" data-stk-lw="4" onclick="StickerUI.setLineWidth(4)" data-i18n="stk_thin">细</button>
+                      <button type="button" class="stk-pill on" data-stk-lw="7" onclick="StickerUI.setLineWidth(7)" data-i18n="stk_med">中</button>
+                      <button type="button" class="stk-pill" data-stk-lw="11" onclick="StickerUI.setLineWidth(11)" data-i18n="stk_bold">粗</button>
+                    </div>
+                  </div>
+                  <div class="stk-ctrl-row">
+                    <span class="stk-lbl" data-i18n="stk_brandLbl">品牌标</span>
+                    <div class="stk-pills" id="stkBrandList"></div>
                   </div>
                 </div>
-                <div class="stk-ctrl-row">
-                  <span class="stk-lbl" data-i18n="stk_aspect">贴图画幅</span>
-                  <div class="stk-pills">
-                    <button type="button" class="stk-pill on" data-stk-aspect="auto" onclick="StickerUI.setAspect('auto')" data-i18n="stk_aspAuto">自适应</button>
-                    <button type="button" class="stk-pill" data-stk-aspect="portrait" onclick="StickerUI.setAspect('portrait')">9:16</button>
-                    <button type="button" class="stk-pill" data-stk-aspect="square" onclick="StickerUI.setAspect('square')">1:1</button>
-                    <button type="button" class="stk-pill" data-stk-aspect="landscape" onclick="StickerUI.setAspect('landscape')">16:9</button>
+
+                <div class="stk-sec">
+                  <div class="stk-ctrl-row">
+                    <span class="stk-lbl" data-i18n="stk_aspect">贴图画幅</span>
+                    <div class="stk-pills">
+                      <button type="button" class="stk-pill on" data-stk-aspect="auto" onclick="StickerUI.setAspect('auto')" data-i18n="stk_aspAuto">自适应</button>
+                      <button type="button" class="stk-pill" data-stk-aspect="portrait" onclick="StickerUI.setAspect('portrait')">9:16</button>
+                      <button type="button" class="stk-pill" data-stk-aspect="r34" onclick="StickerUI.setAspect('r34')">3:4</button>
+                      <button type="button" class="stk-pill" data-stk-aspect="r45" onclick="StickerUI.setAspect('r45')">4:5</button>
+                      <button type="button" class="stk-pill" data-stk-aspect="square" onclick="StickerUI.setAspect('square')">1:1</button>
+                      <button type="button" class="stk-pill" data-stk-aspect="landscape" onclick="StickerUI.setAspect('landscape')">16:9</button>
+                    </div>
                   </div>
-                  <span class="stk-lbl" style="width:auto;flex:0 0 auto;margin-left:6px" data-i18n="stk_lw">线宽</span>
-                  <div class="stk-pills">
-                    <button type="button" class="stk-pill" data-stk-lw="4" onclick="StickerUI.setLineWidth(4)" data-i18n="stk_thin">细</button>
-                    <button type="button" class="stk-pill on" data-stk-lw="7" onclick="StickerUI.setLineWidth(7)" data-i18n="stk_med">中</button>
-                    <button type="button" class="stk-pill" data-stk-lw="11" onclick="StickerUI.setLineWidth(11)" data-i18n="stk_bold">粗</button>
+                  <div class="stk-ctrl-row" id="stkPhotoAspectRow" style="display:none">
+                    <span class="stk-lbl" data-i18n="stk_photoAspect">照片画幅</span>
+                    <div class="stk-pills">
+                      <button type="button" class="stk-pill on" data-stk-paspect="orig" onclick="StickerUI.setPhotoAspect('orig')" data-i18n="stk_photoOrig">原图比例</button>
+                      <button type="button" class="stk-pill" data-stk-paspect="portrait" onclick="StickerUI.setPhotoAspect('portrait')">9:16</button>
+                      <button type="button" class="stk-pill" data-stk-paspect="r34" onclick="StickerUI.setPhotoAspect('r34')">3:4</button>
+                      <button type="button" class="stk-pill" data-stk-paspect="r45" onclick="StickerUI.setPhotoAspect('r45')">4:5</button>
+                      <button type="button" class="stk-pill" data-stk-paspect="square" onclick="StickerUI.setPhotoAspect('square')">1:1</button>
+                      <button type="button" class="stk-pill" data-stk-paspect="landscape" onclick="StickerUI.setPhotoAspect('landscape')">16:9</button>
+                    </div>
+                  </div>
+                  <div class="stk-ctrl-row">
+                    <span class="stk-lbl" data-i18n="stk_unit">单位</span>
+                    <div class="stk-pills">
+                      <button type="button" class="stk-pill on" data-stk-unit="metric" onclick="StickerUI.setUnit('metric')" data-i18n="stk_metric">公制 km/m</button>
+                      <button type="button" class="stk-pill" data-stk-unit="imperial" onclick="StickerUI.setUnit('imperial')" data-i18n="stk_imperial">英制 mi/ft</button>
+                    </div>
+                    <div class="stk-pills" style="margin-left:auto">
+                      <button type="button" class="stk-pill on" data-stk-spmode="auto" onclick="StickerUI.setSpeedMode('auto')" data-i18n="stk_spAuto">自动</button>
+                      <button type="button" class="stk-pill" data-stk-spmode="speed" onclick="StickerUI.setSpeedMode('speed')" data-i18n="stk_spSpeed">速度</button>
+                      <button type="button" class="stk-pill" data-stk-spmode="pace" onclick="StickerUI.setSpeedMode('pace')" data-i18n="stk_spPace">配速</button>
+                    </div>
+                  </div>
+                  <div class="stk-ctrl-row">
+                    <span class="stk-lbl" data-i18n="stk_nameLbl">标题</span>
+                    <input type="text" id="stkTitleInput" class="fo-name" style="flex:1;min-width:140px" oninput="StickerUI.setTitle(this.value)" data-i18n-ph="stk_titlePh" placeholder="赛段/活动标题（可留空）">
+                  </div>
+                  <div class="stk-ctrl-row">
+                    <span class="stk-lbl" data-i18n="stk_elemsLbl">显示项</span>
+                    <label class="fo-lb"><input type="checkbox" id="stkShowRoute" checked onchange="StickerUI.toggleFlag('showRoute', this.checked)"><span data-i18n="stk_showRoute">轨迹</span></label>
+                    <label class="fo-lb"><input type="checkbox" id="stkShowStart" checked onchange="StickerUI.toggleFlag('showStart', this.checked)"><span data-i18n="stk_showStart">起点</span></label>
+                    <label class="fo-lb"><input type="checkbox" id="stkShowEnd" checked onchange="StickerUI.toggleFlag('showEnd', this.checked)"><span data-i18n="stk_showEnd">终点</span></label>
+                    <label class="fo-lb"><input type="checkbox" id="stkShowDate" onchange="StickerUI.toggleFlag('showDate', this.checked)"><span data-i18n="stk_showDate">时间</span></label>
+                    <label class="fo-lb"><input type="checkbox" id="stkShowCps" checked onchange="StickerUI.toggleFlag('showCps', this.checked)"><span data-i18n="stk_showCps">CP 点</span></label>
                   </div>
                 </div>
-                <div class="stk-ctrl-row" id="stkPhotoAspectRow" style="display:none">
-                  <span class="stk-lbl" data-i18n="stk_photoAspect">照片画幅</span>
-                  <div class="stk-pills">
-                    <button type="button" class="stk-pill on" data-stk-paspect="orig" onclick="StickerUI.setPhotoAspect('orig')" data-i18n="stk_photoOrig">原图比例</button>
-                    <button type="button" class="stk-pill" data-stk-paspect="portrait" onclick="StickerUI.setPhotoAspect('portrait')">9:16</button>
-                    <button type="button" class="stk-pill" data-stk-paspect="square" onclick="StickerUI.setPhotoAspect('square')">1:1</button>
-                    <button type="button" class="stk-pill" data-stk-paspect="landscape" onclick="StickerUI.setPhotoAspect('landscape')">16:9</button>
+
+                <div class="stk-sec">
+                  <div class="stk-ctrl-row">
+                    <span class="stk-lbl" data-i18n="stk_tuneLbl">微调</span>
+                    <div class="stk-pills">
+                      <button type="button" class="stk-pill" id="stkTargetStickerBtn" data-stk-target="sticker" onclick="StickerUI.setEditTarget('sticker')" style="display:none" data-i18n="stk_tuneSticker">整张贴图</button>
+                      <button type="button" class="stk-pill on" data-stk-target="route" onclick="StickerUI.setEditTarget('route')" data-i18n="stk_tuneRoute">轨迹图形</button>
+                      <button type="button" class="stk-pill" data-stk-target="text" onclick="StickerUI.setEditTarget('text')" data-i18n="stk_tuneText">数据文字</button>
+                    </div>
+                    <button type="button" class="stk-pill" style="margin-left:auto" onclick="StickerUI.resetTransform('all')" data-i18n="stk_tuneReset">归位</button>
                   </div>
-                </div>
-                <div class="stk-ctrl-row">
-                  <span class="stk-lbl" data-i18n="stk_unit">单位</span>
-                  <div class="stk-pills">
-                    <button type="button" class="stk-pill on" data-stk-unit="metric" onclick="StickerUI.setUnit('metric')" data-i18n="stk_metric">公制 km/m</button>
-                    <button type="button" class="stk-pill" data-stk-unit="imperial" onclick="StickerUI.setUnit('imperial')" data-i18n="stk_imperial">英制 mi/ft</button>
-                  </div>
-                  <div class="stk-pills" style="margin-left:6px">
-                    <button type="button" class="stk-pill on" data-stk-spmode="auto" onclick="StickerUI.setSpeedMode('auto')" data-i18n="stk_spAuto">自动</button>
-                    <button type="button" class="stk-pill" data-stk-spmode="speed" onclick="StickerUI.setSpeedMode('speed')" data-i18n="stk_spSpeed">速度</button>
-                    <button type="button" class="stk-pill" data-stk-spmode="pace" onclick="StickerUI.setSpeedMode('pace')" data-i18n="stk_spPace">配速</button>
-                  </div>
-                </div>
-                <div class="stk-ctrl-row">
-                  <span class="stk-lbl" data-i18n="stk_nameLbl">标题</span>
-                  <input type="text" id="stkTitleInput" class="fo-name" oninput="StickerUI.setTitle(this.value)" data-i18n-ph="stk_titlePh" placeholder="赛段/活动标题（可留空）">
-                  <label class="fo-lb"><input type="checkbox" id="stkShowRoute" checked onchange="StickerUI.toggleFlag('showRoute', this.checked)"><span data-i18n="stk_showRoute">轨迹</span></label>
-                  <label class="fo-lb"><input type="checkbox" id="stkShowStart" checked onchange="StickerUI.toggleFlag('showStart', this.checked)"><span data-i18n="stk_showStart">起点</span></label>
-                  <label class="fo-lb"><input type="checkbox" id="stkShowEnd" checked onchange="StickerUI.toggleFlag('showEnd', this.checked)"><span data-i18n="stk_showEnd">终点</span></label>
-                  <label class="fo-lb"><input type="checkbox" id="stkShowDate" onchange="StickerUI.toggleFlag('showDate', this.checked)"><span data-i18n="stk_showDate">时间</span></label>
-                  <label class="fo-lb"><input type="checkbox" id="stkShowCps" checked onchange="StickerUI.toggleFlag('showCps', this.checked)"><span data-i18n="stk_showCps">CP 点</span></label>
-                </div>
-                <div class="stk-ctrl-row">
-                  <span class="stk-lbl" data-i18n="stk_tuneLbl">微调</span>
-                  <div class="stk-pills">
-                    <button type="button" class="stk-pill" id="stkTargetStickerBtn" data-stk-target="sticker" onclick="StickerUI.setEditTarget('sticker')" style="display:none" data-i18n="stk_tuneSticker">整张贴图</button>
-                    <button type="button" class="stk-pill on" data-stk-target="route" onclick="StickerUI.setEditTarget('route')" data-i18n="stk_tuneRoute">轨迹图形</button>
-                    <button type="button" class="stk-pill" data-stk-target="text" onclick="StickerUI.setEditTarget('text')" data-i18n="stk_tuneText">数据文字</button>
-                  </div>
-                  <button type="button" class="stk-pill" onclick="StickerUI.resetTransform('all')" data-i18n="stk_tuneReset">归位</button>
-                </div>
-                <div class="stk-tune">
                   <div class="stk-tune-sliders">
                     <label class="stk-tune-item">
                       <span data-i18n="stk_tuneScale">大小</span>
@@ -1641,7 +1767,7 @@ html[data-theme="dark"] .subtab.active{box-shadow:none;outline:1px solid var(--b
                       <b id="stkTuneYVal">0px</b>
                     </label>
                   </div>
-                  <div class="stk-tune-tip" data-i18n="stk_tuneTip">提示：选中上方图层后，也可直接在预览图上拖拽移动位置、滚轮缩放大小</div>
+                  <div class="stk-tune-tip" data-i18n="stk_tuneTip">预览区可直接拖拽（近中心自动磁吸，按住 Alt 微调）· 滚轮缩放</div>
                 </div>
               </div>
 
@@ -1656,7 +1782,11 @@ html[data-theme="dark"] .subtab.active{box-shadow:none;outline:1px solid var(--b
                 <div id="stkCropCard" style="margin-bottom:10px">
                   <div class="stk-card-head">
                     <span class="fo-t"><svg class="ic" aria-hidden="true"><use href="#i-route"/></svg><span data-i18n="stk_cropCard">赛段精细裁切</span></span>
-                    <button type="button" class="btn btn-sm" onclick="StickerUI.resetCrop()" style="margin-left:auto" data-i18n="fit_cropReset">重置</button>
+                    <div class="stk-head-actions">
+                      <button type="button" class="btn btn-sm" id="stkEleCalibBtn" onclick="StickerUI.openManualEle()" data-i18n="stk_eleCalibBtn">海拔校准</button>
+                      <button type="button" class="btn btn-sm" id="stkEleRestoreBtn" onclick="StickerUI.restoreElevation()" style="display:none" data-i18n="stk_eleRestore">恢复原高程</button>
+                      <button type="button" class="btn btn-sm" onclick="StickerUI.resetCrop()" data-i18n="fit_cropReset">重置</button>
+                    </div>
                   </div>
                   <div class="stk-summary" id="stkCropSummary">-</div>
                   <div class="stk-mini-prof" id="stkMiniProfile" style="display:none"></div>
@@ -1669,8 +1799,21 @@ html[data-theme="dark"] .subtab.active{box-shadow:none;outline:1px solid var(--b
                 <div id="stkMetricsCard" style="margin-bottom:10px;padding-top:10px;border-top:1px solid var(--border-subtle)">
                   <div class="stk-card-head" style="margin-bottom:4px">
                     <span class="fo-t"><svg class="ic" aria-hidden="true"><use href="#i-chart"/></svg><span data-i18n="stk_metrics">展示指标（实时重算）</span></span>
+                    <span class="stk-cal-tag" id="stkEleCalibTag" style="display:none"></span>
                   </div>
                   <div class="stk-mchips" id="stkMetricChecks"></div>
+                  <div class="stk-ele-bar" id="stkEleOverrideBar">
+                    <span class="stk-ele-lbl" data-i18n="stk_eleQuickLbl">爬升校准</span>
+                    <label class="stk-ele-field">
+                      <span data-i18n="stk_eleGainIn">累计爬升 (m)</span>
+                      <input type="number" id="stkGainInput" min="0" step="1" oninput="StickerUI.setEleOverride('gain', this.value)" placeholder="-">
+                    </label>
+                    <label class="stk-ele-field">
+                      <span data-i18n="stk_maxEleIn">最高海拔 (m)</span>
+                      <input type="number" id="stkMaxEleInput" step="1" oninput="StickerUI.setEleOverride('maxEle', this.value)" placeholder="-">
+                    </label>
+                    <button type="button" class="btn btn-sm" id="stkEleClearOverrideBtn" onclick="StickerUI.clearEleOverrides()" style="display:none" data-i18n="stk_eleOverrideReset">还原</button>
+                  </div>
                 </div>
                 <div id="stkCpCard" style="padding-top:10px;border-top:1px solid var(--border-subtle)">
                   <div class="stk-card-head" style="margin-bottom:4px">
@@ -1739,7 +1882,10 @@ html[data-theme="dark"] .subtab.active{box-shadow:none;outline:1px solid var(--b
               <label><span data-i18n="trip_speed">匀速 (km/h)</span><input type="number" id="tripSpeed" class="num" value="20" min="1" max="120" step="0.5" onchange="tripSpeedChanged()"></label>
               <label><span data-i18n="trip_startTime">开始时间</span><input type="time" id="tripStartTime" value="08:00" onchange="tripSpeedChanged()"></label>
               <button class="btn" id="tripRouteWxBtn" onclick="tripLoadRouteWeather()" style="display:none" data-i18n="trip_routeWeather">沿途天气</button>
-              <button class="btn" id="tripEleBtn" onclick="tripEleCalib()" style="display:none" data-i18n="trip_eleCalib">校准海拔</button>
+              <div class="pl-menu-wrap" id="tripEleWrap" style="display:none">
+                <button type="button" class="btn" id="tripEleBtn" onclick="tripToggleEleMenu(event)" data-i18n="trip_eleBtn">校准海拔 ▾</button>
+                <div class="pl-menu" id="tripEleMenu" style="display:none"></div>
+              </div>
               <button class="btn" id="tripGcjBtn" onclick="tripGcjFix()" style="display:none" data-i18n="trip_gcjFix">转 WGS-84</button>
             </div>
             <div id="tripGpxInfo"></div>
@@ -1843,6 +1989,89 @@ html[data-theme="dark"] .subtab.active{box-shadow:none;outline:1px solid var(--b
   </div>
 </div>
 
+<!-- 手动海拔校准弹窗（FIT 工具箱 / 出行计划 GPX 共用） -->
+<div class="modal-mask" id="manualEleMask">
+  <div class="modal ele-modal" role="dialog" aria-modal="true">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
+      <h3 style="margin:0"><svg class="ic" aria-hidden="true"><use href="#i-mountain"/></svg><span id="manualEleTitle" data-i18n="fit_eleManualTitle">手动海拔校准</span></h3>
+      <button type="button" class="btn sm" id="manualEleClose" style="padding:4px 8px;border-radius:8px;border:1px solid var(--border-subtle);background:transparent;cursor:pointer"><svg class="ic" aria-hidden="true" style="width:14px;height:14px"><use href="#i-x"/></svg></button>
+    </div>
+    <div class="ele-modal-sub" id="manualEleSub"></div>
+
+    <div class="ele-chart-box">
+      <div id="manualEleChart"></div>
+      <div class="ele-chart-foot">
+        <span id="manualElePreviewStat">-</span>
+        <span class="ele-legends">
+          <span class="ele-legend"><i style="background:var(--viz)"></i><span data-i18n="fit_eleOrigLegend">原海拔</span></span>
+          <span class="ele-legend"><i class="dash"></i><span data-i18n="fit_elePrevLegend">校准预览</span></span>
+        </span>
+      </div>
+      <div class="ele-hint" style="margin:4px 0 0" data-i18n="fit_eleDragHint">提示：可在剖面图上直接拖拽框选区段，绿色虚线为校准预览</div>
+    </div>
+
+    <div class="ele-row">
+      <span class="ele-lbl" data-i18n="fit_eleScope">校准范围</span>
+      <div class="ele-pills">
+        <button type="button" class="ele-pill on" id="manualEleScopeRange" data-i18n="fit_eleScopeRange">指定区段</button>
+        <button type="button" class="ele-pill" id="manualEleScopeAll" data-i18n="fit_eleScopeAll">整条轨迹</button>
+      </div>
+      <div class="ele-quick">
+        <button type="button" class="btn btn-sm" id="manualEleBtnCrop" style="display:none" data-i18n="fit_eleFromCrop">带入裁剪区段</button>
+        <button type="button" class="btn btn-sm" id="manualEleBtnProf" style="display:none" data-i18n="fit_eleFromProf">带入剖面选区</button>
+      </div>
+    </div>
+
+    <div class="ele-grid" id="manualEleKmGrid">
+      <div class="ele-field">
+        <label for="manualEleStartKm"><span data-i18n="fit_eleStartKm">起点里程 (km)</span></label>
+        <input type="number" id="manualEleStartKm" min="0" step="0.01">
+      </div>
+      <div class="ele-field">
+        <label for="manualEleEndKm"><span data-i18n="fit_eleEndKm">终点里程 (km)</span></label>
+        <input type="number" id="manualEleEndKm" min="0" step="0.01">
+      </div>
+    </div>
+
+    <div class="ele-row">
+      <span class="ele-lbl" data-i18n="fit_eleMode">调整方式</span>
+      <div class="ele-pills">
+        <button type="button" class="ele-pill on" id="manualEleModeInterp" data-i18n="fit_eleModeInterp">起止海拔插值（隧道/局部）</button>
+        <button type="button" class="ele-pill" id="manualEleModeOffset" data-i18n="fit_eleModeOffset">海拔偏移（±m）</button>
+      </div>
+    </div>
+
+    <div class="ele-grid" id="manualEleInterpBox">
+      <div class="ele-field">
+        <label for="manualEleStartM">
+          <span data-i18n="fit_eleStartM">起点海拔 (m)</span>
+          <button type="button" class="ele-link-btn" id="manualElePrefillBtn" data-i18n="fit_eleUseEdge">取边缘有效海拔</button>
+        </label>
+        <input type="number" id="manualEleStartM" step="0.5" data-i18n-ph="fit_eleElePh" placeholder="留空则按另一端平填">
+      </div>
+      <div class="ele-field">
+        <label for="manualEleEndM"><span data-i18n="fit_eleEndM">终点海拔 (m)</span></label>
+        <input type="number" id="manualEleEndM" step="0.5" data-i18n-ph="fit_eleElePh" placeholder="留空则按另一端平填">
+      </div>
+    </div>
+
+    <div class="ele-grid" id="manualEleOffsetBox" style="display:none;grid-template-columns:1fr">
+      <div class="ele-field">
+        <label for="manualEleOffsetM"><span data-i18n="fit_eleOffsetM">整体/区段偏移 (±m)</span></label>
+        <input type="number" id="manualEleOffsetM" step="1" data-i18n-ph="fit_eleOffsetPh" placeholder="如 +30 或 -15">
+      </div>
+    </div>
+
+    <div class="ele-hint" id="manualEleHint" data-i18n="fit_eleInterpHint">两端都填时按距离线性平滑过渡；只填一端则整段按该海拔平直填充（适合隧道/平坦段）。</div>
+
+    <div class="modal-actions">
+      <button type="button" class="btn" id="manualEleCancel" data-i18n="modal_cancel">取消</button>
+      <button type="button" class="btn" id="manualEleApplyBtn">应用到列表</button>
+      <button type="button" class="btn primary" id="manualEleDlBtn">执行并下载</button>
+    </div>
+  </div>
+</div>
+
 <!-- FIT 工具：解析内核 + UI（独立文件，便于单独测试） -->
 <script src="/static/leaflet.js?v=__APP_VERSION__"></script>
 <script src="/static/trackmap.js?v=__APP_VERSION__"></script>
@@ -1914,6 +2143,21 @@ const I18N = {
     fit_eleTitle:'海拔校准', fit_eleRun:'校准海拔', fit_eleHint:'查询 DEM（Open-Meteo）补全为 0 / 缺失的海拔，生成新文件。仅对含 GPS 的文件有效', fit_eleQuerying:'查询中…', fit_eleDone:'已补全 {n} 个点的海拔', fit_eleNone:'所有轨迹点海拔完整，无需校准', fit_eleFail:'海拔查询失败：',
     fit_eleProgress:'查询中… {i}/{n} 批', fit_eleRetry:'限流退避中… {i}/{n} 批',
     fit_eleRecalib:'按 DEM 重校（修停表漂移）', fit_recalibDone:'已按 DEM 重校 {n} 点（含平滑），停表漂移与基准偏移已修正',
+    fit_eleManual:'手动输入校准（隧道/偏移）', fit_eleManualTitle:'手动海拔校准',
+    fit_eleScope:'校准范围', fit_eleScopeRange:'指定区段', fit_eleScopeAll:'整条轨迹',
+    fit_eleFromCrop:'带入裁剪区段', fit_eleFromProf:'带入剖面选区',
+    fit_eleStartKm:'起点里程 (km)', fit_eleEndKm:'终点里程 (km)',
+    fit_eleMode:'调整方式', fit_eleModeInterp:'起止海拔插值（隧道/局部）', fit_eleModeOffset:'海拔偏移（±m）',
+    fit_eleStartM:'起点海拔 (m)', fit_eleEndM:'终点海拔 (m)', fit_eleOffsetM:'整体/区段偏移 (±m)',
+    fit_eleUseEdge:'取边缘有效海拔', fit_eleElePh:'留空则按另一端平填', fit_eleOffsetPh:'如 +30 或 -15',
+    fit_eleInterpHint:'两端都填时按距离线性平滑过渡；只填一端则整段按该海拔平直填充（适合隧道/平坦段）。',
+    fit_eleOffsetHint:'对所选范围内已有海拔的点统一加减该高度，适合修正气压计整体基准偏高/偏低。',
+    fit_eleDragHint:'提示：可在剖面图上直接拖拽框选区段，绿色虚线为校准预览',
+    fit_eleOrigLegend:'原海拔', fit_elePrevLegend:'校准预览',
+    fit_elePreviewPts:'命中 {n} 个点', fit_elePreviewGain:'预估爬升：↑{old}m → ↑{now}m',
+    fit_eleManualDone:'已手动校准 {n} 个点的海拔', fit_eleManualNone:'所选里程范围内没有可校准的点',
+    fit_eleNeedVal:'请至少填写起点海拔或终点海拔', fit_eleNeedOffset:'请输入有效的海拔偏移数值（±m）',
+    fit_eleBadRange:'终点里程不能小于起点里程', fit_eleNoOffsetPts:'所选范围内没有有效海拔值，请改用「起止海拔插值」',
     fit_eleProfile:'海拔剖面', fit_eleNoData:'无海拔数据（含 GPS 的文件可先「校准海拔」）', fit_eleZeroHint:'海拔全为 0？点「校准海拔」补全真实地形',
     fit_chMenu:'选择要叠加显示的曲线', fit_chGrade:'坡度', fit_chSurface:'路面', fit_chSpeed:'时速', fit_chHr:'心率', fit_chCad:'踏频', fit_chTemp:'温度', fit_chPw:'功率',
     fit_actionRun:'执行并下载',
@@ -1946,6 +2190,12 @@ const I18N = {
     stk_onlyFitGpx:'仅支持 .fit 或 .gpx 文件', stk_croppedTag:'已裁切赛段',
     stk_cropCard:'赛段精细裁切', stk_cropTip:'拖动地图 S/E 端点或下方双滑块，精确截取独立赛段',
     stk_metrics:'展示指标（按裁切段重算）', stk_preview:'贴图预览',
+    stk_eleCalibBtn:'海拔校准', stk_eleRestore:'恢复原高程', stk_eleApply:'应用到贴图',
+    stk_eleManualDone:'已校准 {n} 个轨迹点高程并刷新贴图', stk_eleRestored:'已恢复原始轨迹高程',
+    stk_eleNoPts:'当前活动无可用轨迹点，可直接在下方手动覆盖爬升数值',
+    stk_eleQuickLbl:'爬升校准', stk_eleGainIn:'累计爬升 (m)', stk_maxEleIn:'最高海拔 (m)',
+    stk_eleOverrideReset:'还原', stk_eleOverrideCleared:'已还原自动重算数值',
+    stk_eleTagTrack:'已校准轨迹高程', stk_eleTagManual:'已手动覆盖', stk_eleTagBoth:'轨迹已校 · 手动覆盖',
     stk_bgChecker:'透明格', stk_bgDark:'深色', stk_bgLight:'浅色', stk_bgPhoto:'选照片试贴', stk_changePhoto:'换照片',
     stk_wideOn:'加宽画布', stk_wideOff:'标准宽度',
     stk_tuneSticker:'整张贴图', stk_photoAspect:'照片画幅', stk_photoOrig:'原图比例',
@@ -1954,13 +2204,16 @@ const I18N = {
     stk_exportPhoto:'导出合成照片', stk_copyPhoto:'复制合成图', stk_exportPhotoOk:'已导出合成照片', stk_copyPhotoOk:'合成照片已复制到剪贴板',
     stk_bgExportNote:'注：背景仅作预览对照，导出与复制的 PNG 始终为真透明背景（Alpha=0）。',
     stk_preset:'版式', stk_brandLbl:'品牌标', stk_fontLbl:'字体', stk_routeColor:'轨迹色', stk_textStyle:'文字风',
+    stk_customColor:'自定义', stk_customColorPick:'打开取色器选择自定义颜色', stk_customColorUse:'点击激活当前自定义颜色',
+    stk_customColorHexTip:'输入十六进制色值（如 #38bdf8）', stk_customColorInvalid:'请输入有效的十六进制色值（如 #38bdf8 或 #3bf）',
     stk_themeLight:'纯白投影', stk_themeDark:'深黑浅晕', stk_themeGlass:'微磨砂卡',
     stk_aspect:'画幅', stk_aspAuto:'自适应', stk_lw:'线宽', stk_thin:'细', stk_med:'中', stk_bold:'粗',
     stk_unit:'单位', stk_metric:'公制 km/m', stk_imperial:'英制 mi/ft',
     stk_spAuto:'自动', stk_spSpeed:'速度', stk_spPace:'配速',
-    stk_nameLbl:'标题', stk_titlePh:'赛段/活动标题（可留空）',
+    stk_nameLbl:'标题', stk_elemsLbl:'显示项', stk_titlePh:'赛段/活动标题（可留空）',
     stk_showRoute:'轨迹', stk_showStart:'起点', stk_showEnd:'终点', stk_showDate:'时间', stk_showCps:'CP 点',
-    stk_tuneLbl:'微调', stk_tuneRoute:'轨迹图形', stk_tuneText:'数据文字', stk_tuneScale:'大小', stk_tuneX:'左右', stk_tuneY:'上下', stk_tuneReset:'归位', stk_tuneTip:'提示：选中上方图层后，也可直接在预览图上拖拽移动位置、滚轮缩放大小',
+    stk_tuneLbl:'微调', stk_tuneRoute:'轨迹图形', stk_tuneText:'数据文字', stk_tuneScale:'大小', stk_tuneX:'左右', stk_tuneY:'上下', stk_tuneReset:'归位', stk_tuneTip:'预览区可直接拖拽（近中心自动磁吸，按住 Alt 微调）· 滚轮缩放',
+    stk_snapX:'水平居中', stk_snapY:'垂直居中', stk_snapBoth:'水平+垂直居中',
     stk_cpCard:'路书 CP 打卡点', stk_cpPh:'补给点/垭口名', stk_cpAddS:'+ 标起点 S', stk_cpAddE:'+ 标终点 E',
     stk_cpEmpty:'文件未含内置 CP 点，可拖 S/E 滑块定位后点击下方手动添加', stk_cpOut:'裁切外',
     stk_export:'导出透明 PNG', stk_copy:'复制 PNG',
@@ -1993,7 +2246,7 @@ const I18N = {
     trip_gpxParseFail:'GPX 解析失败：', trip_gpxNoPoints:'GPX 中没有轨迹点',
     trip_sumDist:'总距离', trip_sumGain:'累计爬升', trip_sumEle:'海拔范围', trip_sumEta:'预计用时', trip_sumFinish:'预计到达',
     trip_noEle:'该 GPX 无高程数据', trip_elevProfile2:'海拔剖面',
-    trip_eleCalib:'校准海拔（DEM）', trip_gcjFix:'转 WGS-84', trip_gcjRestore:'还原坐标', trip_eleQuerying:'查询中…',
+    trip_eleCalib:'校准海拔（DEM）', trip_eleBtn:'校准海拔 ▾', trip_eleDem:'按 DEM 补全缺失海拔', trip_eleManual:'手动输入校准（隧道/偏移）', trip_eleDownload:'导出当前 GPX', trip_eleApply:'应用到路线', trip_eleApplyDl:'应用并下载 GPX', trip_eleManualDone:'已校准 {n} 个轨迹点并刷新路线', trip_eleManualNone:'所选范围内没有可校准的轨迹点', trip_gcjFix:'转 WGS-84', trip_gcjRestore:'还原坐标', trip_eleQuerying:'查询中…',
     trip_eleNone:'无需校准：海拔完整', trip_eleDone:'已校准 {n} 个点并重新加载路线',
     trip_eleFail:'海拔校准失败：', trip_gcjNone:'坐标无偏移（非 GCJ-02），无需转换',
     trip_gcjDone:'已转为 WGS-84（再次点击可还原）', trip_gcjRestored:'已还原原始坐标',
@@ -2129,6 +2382,21 @@ const I18N = {
     fit_eleTitle:'Elevation Calib', fit_eleRun:'Calibrate', fit_eleHint:'Fill zero/missing elevation from the DEM (Open-Meteo) and write a new file. GPS files only', fit_eleQuerying:'Querying…', fit_eleDone:'Filled elevation for {n} pts', fit_eleNone:'All points already have elevation', fit_eleFail:'Elevation query failed: ',
     fit_eleProgress:'Querying… {i}/{n} batches', fit_eleRetry:'Rate-limited, backing off… {i}/{n}',
     fit_eleRecalib:'Recalibrate to DEM (fix pause drift)', fit_recalibDone:'Rewrote {n} points from DEM (smoothed); pause drift and base offset fixed',
+    fit_eleManual:'Manual calibration (tunnel / offset)', fit_eleManualTitle:'Manual Elevation Calibration',
+    fit_eleScope:'Range', fit_eleScopeRange:'Mileage segment', fit_eleScopeAll:'Entire track',
+    fit_eleFromCrop:'Use crop range', fit_eleFromProf:'Use profile selection',
+    fit_eleStartKm:'Start (km)', fit_eleEndKm:'End (km)',
+    fit_eleMode:'Method', fit_eleModeInterp:'Start/End interpolation', fit_eleModeOffset:'Elevation offset (±m)',
+    fit_eleStartM:'Start elev. (m)', fit_eleEndM:'End elev. (m)', fit_eleOffsetM:'Offset (±m)',
+    fit_eleUseEdge:'Prefill from edges', fit_eleElePh:'Blank = flat fill from other', fit_eleOffsetPh:'e.g. +30 or -15',
+    fit_eleInterpHint:'Both values interpolate linearly by distance; one value flat-fills the whole range (ideal for tunnels).',
+    fit_eleOffsetHint:'Shifts all valid elevations in the selected range by ±m — ideal for barometer baseline bias.',
+    fit_eleDragHint:'Tip: Drag across the profile to select a range; dashed line previews the result',
+    fit_eleOrigLegend:'Original', fit_elePrevLegend:'Preview',
+    fit_elePreviewPts:'{n} pts in range', fit_elePreviewGain:'Est. gain: ↑{old}m → ↑{now}m',
+    fit_eleManualDone:'Manually calibrated {n} points', fit_eleManualNone:'No points found in selected range',
+    fit_eleNeedVal:'Enter at least start or end elevation', fit_eleNeedOffset:'Enter a valid elevation offset (±m)',
+    fit_eleBadRange:'End km must be >= start km', fit_eleNoOffsetPts:'No existing elevations in range — use Start/End interpolation instead',
     fit_eleProfile:'Elevation', fit_eleNoData:'No elevation data (GPS files can be calibrated first)', fit_eleZeroHint:'All zeros? Click Calibrate to fill real terrain',
     fit_chMenu:'Choose curves to overlay', fit_chGrade:'Grade', fit_chSurface:'Surface', fit_chSpeed:'Speed', fit_chHr:'Heart rate', fit_chCad:'Cadence', fit_chTemp:'Temperature', fit_chPw:'Power',
     fit_actionRun:'Run & download',
@@ -2161,6 +2429,12 @@ const I18N = {
     stk_onlyFitGpx:'Only .fit or .gpx files are supported', stk_croppedTag:'Cropped',
     stk_cropCard:'Segment Crop', stk_cropTip:'Drag map S/E handles or sliders below to isolate a segment',
     stk_metrics:'Metrics (recalculated for crop)', stk_preview:'Sticker Preview',
+    stk_eleCalibBtn:'Calibrate Elev', stk_eleRestore:'Restore Elev', stk_eleApply:'Apply to Sticker',
+    stk_eleManualDone:'Calibrated {n} track points and refreshed sticker', stk_eleRestored:'Original track elevations restored',
+    stk_eleNoPts:'No track points available — override climb manually below',
+    stk_eleQuickLbl:'Climb Calib', stk_eleGainIn:'Elev Gain (m)', stk_maxEleIn:'Max Elev (m)',
+    stk_eleOverrideReset:'Reset', stk_eleOverrideCleared:'Restored auto-calculated values',
+    stk_eleTagTrack:'Track elev calibrated', stk_eleTagManual:'Manual override', stk_eleTagBoth:'Track + manual override',
     stk_bgChecker:'Checker', stk_bgDark:'Dark', stk_bgLight:'Light', stk_bgPhoto:'Test on Photo', stk_changePhoto:'Change Photo',
     stk_wideOn:'Wider Canvas', stk_wideOff:'Standard Width',
     stk_tuneSticker:'Whole Sticker', stk_photoAspect:'Photo Ratio', stk_photoOrig:'Original',
@@ -2169,13 +2443,16 @@ const I18N = {
     stk_exportPhoto:'Export Composed Photo', stk_copyPhoto:'Copy Composed', stk_exportPhotoOk:'Composed photo exported', stk_copyPhotoOk:'Composed photo copied to clipboard',
     stk_bgExportNote:'Note: Preview background is for contrast check only — exported/copied PNG is always transparent (Alpha=0).',
     stk_preset:'Layout', stk_brandLbl:'Logo', stk_fontLbl:'Font', stk_routeColor:'Route', stk_textStyle:'Text',
+    stk_customColor:'Custom', stk_customColorPick:'Pick a custom route color', stk_customColorUse:'Activate current custom color',
+    stk_customColorHexTip:'Enter hex color (e.g. #38bdf8)', stk_customColorInvalid:'Enter a valid hex color (e.g. #38bdf8 or #3bf)',
     stk_themeLight:'White Shadow', stk_themeDark:'Dark Halo', stk_themeGlass:'Frosted Card',
     stk_aspect:'Aspect', stk_aspAuto:'Auto', stk_lw:'Stroke', stk_thin:'Thin', stk_med:'Med', stk_bold:'Bold',
     stk_unit:'Units', stk_metric:'Metric km/m', stk_imperial:'Imperial mi/ft',
     stk_spAuto:'Auto', stk_spSpeed:'Speed', stk_spPace:'Pace',
-    stk_nameLbl:'Title', stk_titlePh:'Segment or ride title (optional)',
+    stk_nameLbl:'Title', stk_elemsLbl:'Layers', stk_titlePh:'Segment or ride title (optional)',
     stk_showRoute:'Route', stk_showStart:'Start', stk_showEnd:'End', stk_showDate:'Time', stk_showCps:'CPs',
-    stk_tuneLbl:'Adjust', stk_tuneRoute:'Route', stk_tuneText:'Text', stk_tuneScale:'Size', stk_tuneX:'Pos X', stk_tuneY:'Pos Y', stk_tuneReset:'Reset', stk_tuneTip:'Tip: Select a layer above, then drag on preview to move or scroll to resize',
+    stk_tuneLbl:'Adjust', stk_tuneRoute:'Route', stk_tuneText:'Text', stk_tuneScale:'Size', stk_tuneX:'Pos X', stk_tuneY:'Pos Y', stk_tuneReset:'Reset', stk_tuneTip:'Drag on preview to move (snaps to center, Alt to bypass) · Scroll to resize',
+    stk_snapX:'H-Centered', stk_snapY:'V-Centered', stk_snapBoth:'Centered',
     stk_cpCard:'Route Checkpoints (CP)', stk_cpPh:'CP / Pass name', stk_cpAddS:'+ Add at S', stk_cpAddE:'+ Add at E',
     stk_cpEmpty:'No embedded CPs — drag S/E handles or sliders to add one manually', stk_cpOut:'outside',
     stk_export:'Export Transparent PNG', stk_copy:'Copy PNG',
@@ -2208,7 +2485,7 @@ const I18N = {
     trip_gpxParseFail:'GPX parse failed: ', trip_gpxNoPoints:'No track points in the GPX',
     trip_sumDist:'Distance', trip_sumGain:'Elev. gain', trip_sumEle:'Elev. range', trip_sumEta:'Est. time', trip_sumFinish:'Est. finish',
     trip_noEle:'This GPX has no elevation data', trip_elevProfile2:'Elevation',
-    trip_eleCalib:'Calibrate elev. (DEM)', trip_gcjFix:'Convert to WGS-84', trip_gcjRestore:'Restore Coords', trip_eleQuerying:'Querying…',
+    trip_eleCalib:'Calibrate elev. (DEM)', trip_eleBtn:'Calibrate elev. ▾', trip_eleDem:'Fill missing via DEM', trip_eleManual:'Manual calibration (tunnel / offset)', trip_eleDownload:'Download GPX', trip_eleApply:'Apply to route', trip_eleApplyDl:'Apply & download GPX', trip_eleManualDone:'Calibrated {n} points and reloaded route', trip_eleManualNone:'No track points in selected range', trip_gcjFix:'Convert to WGS-84', trip_gcjRestore:'Restore Coords', trip_eleQuerying:'Querying…',
     trip_eleNone:'Nothing to calibrate: elevations complete', trip_eleDone:'Calibrated {n} points and reloaded route',
     trip_eleFail:'Elevation calibration failed: ', trip_gcjNone:'No offset detected (not GCJ-02)',
     trip_gcjDone:'Converted to WGS-84 (click again to restore)', trip_gcjRestored:'Restored original coordinates',
@@ -6032,6 +6309,7 @@ async function tripGpxFile(file){
     tripGpx.isGcjFixed = false;
     tripGpx.origGcjXml = null;
     tripGpx.origFileName = null;
+    tripLastProfRange = null;
     tripRouteWeatherMarkers = null;   // 更换路线，旧天气锚点作废
     if(typeof TrackMap !== 'undefined') TrackMap.clear('tripMap');
     const rw = document.getElementById('tripRouteWxBox'); if(rw) rw.innerHTML = '';
@@ -6070,8 +6348,10 @@ function tripGpxReplace(){
   if(typeof TrackMap !== 'undefined') TrackMap.clear('tripMap');
   document.getElementById('tripGpxInput').click();
 }
+let tripLastProfRange = null;
 function tripGpxRemove(){
   tripGpx = null;
+  tripLastProfRange = null;
   tripRouteWeatherMarkers = null;
   if(typeof TrackMap !== 'undefined') TrackMap.clear('tripMap');
   tripRenderGpx();
@@ -6081,8 +6361,9 @@ function tripGpxRemove(){
 // 按钮显隐：有路线时才出现「校准海拔」「转 WGS-84」（与 FIT 工具同一用途）
 function tripRenderFixBtns(){
   const has = !!(tripGpx && tripGpx.points && tripGpx.points.length);
-  const eb = document.getElementById('tripEleBtn'), gb = document.getElementById('tripGcjBtn');
-  if(eb) eb.style.display = has ? '' : 'none';
+  const ew = document.getElementById('tripEleWrap'), eb = document.getElementById('tripEleBtn'), gb = document.getElementById('tripGcjBtn');
+  if(ew) ew.style.display = has ? '' : 'none';
+  else if(eb) eb.style.display = has ? '' : 'none';
   if(gb){
     gb.style.display = has ? '' : 'none';
     if(has){
@@ -6095,12 +6376,40 @@ function tripRenderFixBtns(){
     }
   }
 }
+function tripToggleEleMenu(ev){
+  if(ev) ev.stopPropagation();
+  const menu = document.getElementById('tripEleMenu');
+  if(!menu) return;
+  const open = menu.style.display === 'none';
+  document.querySelectorAll('.pl-menu').forEach(m => { m.style.display = 'none'; });
+  if(open){
+    menu.innerHTML =
+      '<div class="pl-menu-item" onclick="event.stopPropagation();document.getElementById(\'tripEleMenu\').style.display=\'none\';tripEleCalib()">' + escapeHtml(t('trip_eleDem')) + '</div>'
+      + '<div class="pl-menu-item" onclick="event.stopPropagation();document.getElementById(\'tripEleMenu\').style.display=\'none\';tripOpenManualEle()">' + escapeHtml(t('trip_eleManual')) + '</div>'
+      + '<div class="pl-menu-item" onclick="event.stopPropagation();document.getElementById(\'tripEleMenu\').style.display=\'none\';tripDownloadGpx()">' + escapeHtml(t('trip_eleDownload')) + '</div>';
+    menu.style.display = '';
+  }
+}
+function tripDownloadGpx(){
+  const xml = tripGpxRawXml();
+  if(!xml){ toast(t('trip_gpxOnly'), false); return; }
+  const name = (tripGpx && tripGpx.fileName) || 'route.gpx';
+  const blob = new Blob([xml], { type: 'application/gpx+xml' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
 // 保存当前 GPX 原文 → 解析 → 重绘（海拔按钮完成后共用）
 function tripReloadGpx(newXml, suffix){
-  const name = ((tripGpx && tripGpx.fileName) || 'route.gpx').replace(/\.gpx$/i, '') + suffix + '.gpx';
+  const rawName = (tripGpx && tripGpx.fileName) || 'route.gpx';
+  const base = rawName.replace(/\.gpx$/i, '');
+  const name = (suffix && !base.endsWith(suffix)) ? base + suffix + '.gpx' : base + '.gpx';
   tripGpx = GPX.parse(newXml);
   tripGpx.fileName = name;
   tripGpx.xmlText = newXml;
+  tripLastProfRange = null;
   tripRouteWeatherMarkers = null;   // 路线已变，旧天气锚点作废
   if(typeof TrackMap !== 'undefined') TrackMap.clear('tripMap');
   const rw = document.getElementById('tripRouteWxBox'); if(rw) rw.innerHTML = '';
@@ -6112,6 +6421,64 @@ function tripReloadGpx(newXml, suffix){
 function tripGpxRawXml(){
   if(tripGpx && tripGpx.xmlText) return tripGpx.xmlText;
   return null;
+}
+function tripOpenManualEle(){
+  if(!tripGpx || tripEleBusy) return;
+  const xml = tripGpxRawXml();
+  if(!xml){ toast(t('trip_gpxOnly'), false); return; }
+  const pts = tripGpx.points || [];
+  if(!pts.length){ toast(t('trip_gpxNoPoints'), false); return; }
+  const maxSamples = 500;
+  const samples = [];
+  if(pts.length <= maxSamples){
+    for(const p of pts) samples.push({ cumKm: p.cumKm, ele: p.ele });
+  } else {
+    for(let i = 0; i < maxSamples; i++){
+      const p = pts[Math.round(i * (pts.length - 1) / (maxSamples - 1))];
+      samples.push({ cumKm: p.cumKm, ele: p.ele });
+    }
+  }
+  const applyParams = (params, alsoDownload) => {
+    try{
+      const r = GPX.manualCalibrateElevation(xml, params);
+      if(!r.xml){
+        toast(t(params.mode === 'offset' ? 'fit_eleNoOffsetPts' : 'trip_eleManualNone'), false);
+        return false;
+      }
+      const wasFixed = !!(tripGpx && tripGpx.isGcjFixed);
+      const oldOrigXml = tripGpx && tripGpx.origGcjXml;
+      const oldOrigName = tripGpx && tripGpx.origFileName;
+      tripReloadGpx(r.xml, '-ele');
+      if(wasFixed){
+        tripGpx.isGcjFixed = true;
+        tripGpx.origFileName = oldOrigName;
+        if(oldOrigXml){
+          const rOrig = GPX.manualCalibrateElevation(oldOrigXml, params);
+          tripGpx.origGcjXml = rOrig.xml || oldOrigXml;
+        }
+      }
+      tripRenderFixBtns();
+      if(alsoDownload) tripDownloadGpx();
+      toast(t('trip_eleManualDone', { n: r.count }), true);
+      return true;
+    }catch(e){
+      toast(t('trip_eleFail') + (e.message || e), false);
+      return false;
+    }
+  };
+  const gainTxt = tripGpx.hasEle ? (' · ↑' + Math.round(tripGpx.elevGain) + 'm') : '';
+  openManualEleModal({
+    subtitle: (tripGpx.fileName || 'route.gpx') + ' · ' + tripGpx.distanceKm.toFixed(2) + ' km' + gainTxt,
+    totalKm: tripGpx.distanceKm,
+    samples,
+    initialRange: tripLastProfRange,
+    profRange: tripLastProfRange,
+    getEdgeElevations: (s, e) => GPX.edgeElevations(tripGpx, s, e),
+    applyLabel: t('trip_eleApply'),
+    downloadLabel: t('trip_eleApplyDl'),
+    onApply: (params) => applyParams(params, false),
+    onDownload: (params) => applyParams(params, true),
+  });
 }
 // ---- 海拔校准（Open-Meteo DEM 补全缺失/零海拔点）----
 async function tripEleCalib(){
@@ -6433,6 +6800,24 @@ function bindProfileHover(){
   const X = i => padL + iw * i/(prof.length-1);
   const Y = e => padT + ih - (e-eMin)/(eMax-eMin)*ih;
   let mapDot = null;
+  let dragStartPx = null, dragMoved = false;
+  const selRect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+  selRect.setAttribute('y', padT); selRect.setAttribute('height', ih);
+  selRect.setAttribute('fill', C.brand); selRect.setAttribute('opacity', '0');
+  selRect.setAttribute('pointer-events', 'none');
+  svg.insertBefore(selRect, cursor);
+  const pxToKm = (clientX) => {
+    const rect = svg.getBoundingClientRect();
+    const px = (clientX - rect.left) * (w / rect.width);
+    const frac = Math.max(0, Math.min(1, (px - padL) / iw));
+    const idx = Math.round(frac * (prof.length - 1));
+    return { frac, idx, px: Math.max(padL, Math.min(padL + iw, px)), km: prof[idx].distKm };
+  };
+  svg.addEventListener('mousedown', (ev) => {
+    if(ev.button !== 0) return;
+    dragStartPx = pxToKm(ev.clientX);
+    dragMoved = false;
+  });
   svg.addEventListener('mousemove', (ev) => {
     const rect = svg.getBoundingClientRect();
     const px = (ev.clientX - rect.left) * (w / rect.width);
@@ -6442,7 +6827,21 @@ function bindProfileHover(){
     const cx = X(i), cy = Y(p.ele);
     cursor.setAttribute('x1', cx); cursor.setAttribute('x2', cx); cursor.setAttribute('opacity', '1');
     dot.setAttribute('cx', cx); dot.setAttribute('cy', cy); dot.setAttribute('opacity', '1');
-    tip.textContent = p.distKm.toFixed(1) + ' km · ' + Math.round(p.ele) + ' m';
+    if(dragStartPx){
+      const cur = pxToKm(ev.clientX);
+      if(Math.abs(cur.px - dragStartPx.px) >= 4) dragMoved = true;
+      if(dragMoved){
+        const x1 = Math.min(dragStartPx.px, cur.px), x2 = Math.max(dragStartPx.px, cur.px);
+        const k1 = Math.min(dragStartPx.km, cur.km), k2 = Math.max(dragStartPx.km, cur.km);
+        selRect.setAttribute('x', x1.toFixed(1)); selRect.setAttribute('width', Math.max(1, x2 - x1).toFixed(1));
+        selRect.setAttribute('opacity', '0.18');
+        tip.textContent = k1.toFixed(2) + ' ~ ' + k2.toFixed(2) + ' km';
+      } else {
+        tip.textContent = p.distKm.toFixed(1) + ' km · ' + Math.round(p.ele) + ' m';
+      }
+    } else {
+      tip.textContent = p.distKm.toFixed(1) + ' km · ' + Math.round(p.ele) + ' m';
+    }
     tip.style.opacity = '1';
     tip.style.left = (cx / w * 100) + '%';
     tip.style.top = (cy / h * 100) + '%';
@@ -6457,10 +6856,316 @@ function bindProfileHover(){
       } else mapDot.setLatLng([gp.lat, gp.lon]);
     }
   });
+  svg.addEventListener('mouseup', (ev) => {
+    if(!dragStartPx) return;
+    if(dragMoved){
+      const cur = pxToKm(ev.clientX);
+      tripLastProfRange = { startKm: Math.min(dragStartPx.km, cur.km), endKm: Math.max(dragStartPx.km, cur.km) };
+    }
+    dragStartPx = null; dragMoved = false;
+  });
   svg.addEventListener('mouseleave', () => {
+    dragStartPx = null; dragMoved = false;
     cursor.setAttribute('opacity', '0'); dot.setAttribute('opacity', '0'); tip.style.opacity = '0';
     if(mapDot){ mapDot.remove(); mapDot = null; }
   });
+}
+
+// ---- 共享：手动海拔校准弹窗（FIT 工具箱 / 出行计划 GPX / 透明贴图） ----
+function openManualEleModal(cfg){
+  const mask = document.getElementById('manualEleMask');
+  if(!mask || !cfg) return;
+  const totalKm = Math.max(0, Number(cfg.totalKm) || 0);
+  const samples = Array.isArray(cfg.samples) ? cfg.samples : [];
+  const el = id => document.getElementById(id);
+
+  el('manualEleSub').textContent = cfg.subtitle || '';
+  const applyBtn = el('manualEleApplyBtn'), dlBtn = el('manualEleDlBtn');
+  applyBtn.textContent = cfg.applyLabel || t('fit_toList');
+  if(typeof cfg.onDownload === 'function'){
+    dlBtn.style.display = '';
+    dlBtn.textContent = cfg.downloadLabel || t('fit_actionRun');
+    applyBtn.classList.remove('primary');
+  } else {
+    dlBtn.style.display = 'none';
+    applyBtn.classList.add('primary');
+  }
+
+  const btnCrop = el('manualEleBtnCrop'), btnProf = el('manualEleBtnProf');
+  btnCrop.style.display = cfg.cropRange ? '' : 'none';
+  btnProf.style.display = cfg.profRange ? '' : 'none';
+
+  const startKmEl = el('manualEleStartKm'), endKmEl = el('manualEleEndKm');
+  const startMEl = el('manualEleStartM'), endMEl = el('manualEleEndM'), offsetMEl = el('manualEleOffsetM');
+  const scopeRangeBtn = el('manualEleScopeRange'), scopeAllBtn = el('manualEleScopeAll');
+  const modeInterpBtn = el('manualEleModeInterp'), modeOffsetBtn = el('manualEleModeOffset');
+  const interpBox = el('manualEleInterpBox'), offsetBox = el('manualEleOffsetBox');
+  const hintEl = el('manualEleHint');
+
+  const fmtKm = k => (totalKm > 0 && totalKm < 2 ? Number(k).toFixed(3) : Number(k).toFixed(2));
+  let scope = 'range';
+  let mode = 'interp';
+  let eleDirty = false;
+
+  const init = cfg.initialRange || null;
+  if(init && init.endKm > init.startKm){
+    startKmEl.value = fmtKm(Math.max(0, init.startKm));
+    endKmEl.value = fmtKm(Math.min(totalKm, init.endKm));
+  } else {
+    startKmEl.value = '0';
+    endKmEl.value = fmtKm(totalKm);
+  }
+  offsetMEl.value = '0';
+
+  const getRange = () => {
+    if(scope === 'all') return { loKm: 0, hiKm: totalKm, isAll: true };
+    const lo = Math.max(0, Number(startKmEl.value));
+    const hi = Number(endKmEl.value);
+    return {
+      loKm: Number.isFinite(lo) ? lo : 0,
+      hiKm: Number.isFinite(hi) ? hi : totalKm,
+      isAll: false,
+    };
+  };
+
+  const prefillEdges = () => {
+    const { loKm, hiKm, isAll } = getRange();
+    if(typeof cfg.getEdgeElevations !== 'function') return;
+    const edge = cfg.getEdgeElevations(loKm, isAll ? null : hiKm);
+    startMEl.value = edge && edge.startEle != null ? Number(edge.startEle).toFixed(1) : '';
+    endMEl.value = edge && edge.endEle != null ? Number(edge.endEle).toFixed(1) : '';
+    eleDirty = false;
+  };
+
+  const calcGain = (arr) => {
+    let gain = 0, pending = 0, prev = null;
+    for(const v of arr){
+      if(v == null || !Number.isFinite(v)) continue;
+      if(prev != null){
+        pending += v - prev;
+        if(pending >= 1){ gain += pending; pending = 0; }
+        else if(pending <= -1){ pending = 0; }
+      }
+      prev = v;
+    }
+    return Math.round(gain);
+  };
+
+  const renderPreview = () => {
+    const { loKm, hiKm, isAll } = getRange();
+    const validRange = hiKm >= loKm;
+    const edge = (typeof cfg.getEdgeElevations === 'function' && validRange)
+      ? cfg.getEdgeElevations(loKm, isAll ? null : hiKm)
+      : { pointCount: 0 };
+
+    const sEle = startMEl.value.trim() === '' ? null : Number(startMEl.value);
+    const eEle = endMEl.value.trim() === '' ? null : Number(endMEl.value);
+    const delta = offsetMEl.value.trim() === '' ? NaN : Number(offsetMEl.value);
+    const hasInterp = mode === 'interp' && validRange && ((sEle != null && Number.isFinite(sEle)) || (eEle != null && Number.isFinite(eEle)));
+    const hasOffset = mode === 'offset' && validRange && Number.isFinite(delta);
+    const hasPreview = hasInterp || hasOffset;
+
+    const origVals = samples.map(s => s.ele);
+    const prevVals = samples.map(s => {
+      if(!hasPreview) return s.ele;
+      const inZone = isAll || (s.cumKm >= loKm - 1e-6 && s.cumKm <= hiKm + 1e-6);
+      if(!inZone) return s.ele;
+      if(mode === 'offset') return s.ele != null && Number.isFinite(s.ele) ? s.ele + delta : s.ele;
+      if(sEle != null && Number.isFinite(sEle) && (eEle == null || !Number.isFinite(eEle))) return sEle;
+      if(eEle != null && Number.isFinite(eEle) && (sEle == null || !Number.isFinite(sEle))) return eEle;
+      const span = hiKm - loKm;
+      if(span <= 1e-9) return sEle;
+      const frac = Math.max(0, Math.min(1, (s.cumKm - loKm) / span));
+      return sEle + (eEle - sEle) * frac;
+    });
+
+    const oldGain = calcGain(origVals);
+    const newGain = calcGain(prevVals);
+    el('manualElePreviewStat').textContent =
+      t('fit_elePreviewPts', { n: edge.pointCount || 0 })
+      + (hasPreview ? (' · ' + t('fit_elePreviewGain', { old: oldGain, now: newGain })) : '');
+
+    // 绘制预览剖面 SVG
+    const box = el('manualEleChart');
+    if(!samples.length){ box.innerHTML = ''; return; }
+    const C = chartColors();
+    const w = Math.max(320, box.clientWidth || 500), h = 112, padL = 38, padR = 10, padT = 8, padB = 18;
+    const iw = w - padL - padR, ih = h - padT - padB;
+    const allEs = [...origVals, ...(hasPreview ? prevVals : [])].filter(v => v != null && Number.isFinite(v));
+    let eMin = allEs.length ? Math.min(...allEs) : 0;
+    let eMax = allEs.length ? Math.max(...allEs) : 100;
+    if(eMax - eMin < 10){ const mid = (eMax + eMin) / 2; eMin = mid - 5; eMax = mid + 5; }
+    const denomKm = totalKm > 0 ? totalKm : 1;
+    const Xk = km => padL + iw * Math.max(0, Math.min(1, totalKm > 0 ? km / denomKm : 0));
+    const Y = e => padT + ih - (e - eMin) / (eMax - eMin) * ih;
+
+    let svg = '<svg width="' + w + '" height="' + h + '" viewBox="0 0 ' + w + ' ' + h + '">';
+    if(validRange && totalKm > 0){
+      const rx1 = Xk(loKm), rx2 = Xk(hiKm);
+      svg += '<rect x="' + rx1.toFixed(1) + '" y="' + padT + '" width="' + Math.max(2, rx2 - rx1).toFixed(1) + '" height="' + ih + '" fill="' + C.brand + '" opacity="0.16"/>';
+    }
+    // 原海拔线（可能含 null 缺口：只连有效点）
+    const origSegs = [];
+    let cur = [];
+    for(let i = 0; i < samples.length; i++){
+      if(origVals[i] != null && Number.isFinite(origVals[i])){
+        const x = totalKm > 0 ? Xk(samples[i].cumKm) : (padL + iw * i / Math.max(1, samples.length - 1));
+        cur.push(x.toFixed(1) + ',' + Y(origVals[i]).toFixed(1));
+      } else if(cur.length){ origSegs.push(cur); cur = []; }
+    }
+    if(cur.length) origSegs.push(cur);
+    for(const seg of origSegs){
+      if(seg.length >= 2) svg += '<polyline points="' + seg.join(' ') + '" fill="none" stroke="' + C.viz + '" stroke-width="1.6" stroke-linejoin="round" opacity="0.85"/>';
+    }
+    if(hasPreview){
+      const pPts = [];
+      for(let i = 0; i < samples.length; i++){
+        if(prevVals[i] == null || !Number.isFinite(prevVals[i])) continue;
+        const x = totalKm > 0 ? Xk(samples[i].cumKm) : (padL + iw * i / Math.max(1, samples.length - 1));
+        pPts.push(x.toFixed(1) + ',' + Y(prevVals[i]).toFixed(1));
+      }
+      if(pPts.length >= 2){
+        svg += '<polyline points="' + pPts.join(' ') + '" fill="none" stroke="#10b981" stroke-width="2" stroke-dasharray="4 3" stroke-linejoin="round"/>';
+      }
+    }
+    svg += '<text x="' + (padL - 4) + '" y="' + (padT + 8) + '" text-anchor="end" font-size="9" fill="' + C.muted + '">' + Math.round(eMax) + 'm</text>'
+      + '<text x="' + (padL - 4) + '" y="' + (padT + ih) + '" text-anchor="end" font-size="9" fill="' + C.muted + '">' + Math.round(eMin) + 'm</text>'
+      + '<text x="' + padL + '" y="' + (h - 4) + '" font-size="9" fill="' + C.muted + '">0 km</text>'
+      + '<text x="' + (w - padR) + '" y="' + (h - 4) + '" text-anchor="end" font-size="9" fill="' + C.muted + '">' + totalKm.toFixed(1) + ' km</text>'
+      + '</svg>';
+    box.innerHTML = svg;
+
+    // 图表拖拽框选区段
+    const svgEl = box.querySelector('svg');
+    if(svgEl && totalKm > 0){
+      const pxToKm = (clientX) => {
+        const rect = svgEl.getBoundingClientRect();
+        const px = (clientX - rect.left) * (w / rect.width);
+        const frac = Math.max(0, Math.min(1, (px - padL) / iw));
+        return frac * totalKm;
+      };
+      let downKm = null;
+      svgEl.onmousedown = (ev) => {
+        if(ev.button !== 0) return;
+        downKm = pxToKm(ev.clientX);
+        const onMove = (me) => {
+          const curKm = pxToKm(me.clientX);
+          if(Math.abs(curKm - downKm) < totalKm * 0.003) return;
+          setScope('range', false);
+          startKmEl.value = fmtKm(Math.min(downKm, curKm));
+          endKmEl.value = fmtKm(Math.max(downKm, curKm));
+          if(!eleDirty) prefillEdges();
+          renderPreview();
+        };
+        const onUp = () => {
+          window.removeEventListener('mousemove', onMove);
+          window.removeEventListener('mouseup', onUp);
+          downKm = null;
+        };
+        window.addEventListener('mousemove', onMove);
+        window.addEventListener('mouseup', onUp);
+      };
+    }
+  };
+
+  const setScope = (next, refresh = true) => {
+    scope = next;
+    scopeRangeBtn.classList.toggle('on', scope === 'range');
+    scopeAllBtn.classList.toggle('on', scope === 'all');
+    const isAll = scope === 'all';
+    startKmEl.disabled = isAll;
+    endKmEl.disabled = isAll;
+    if(isAll){
+      startKmEl.value = '0';
+      endKmEl.value = fmtKm(totalKm);
+    }
+    if(refresh){
+      if(!eleDirty) prefillEdges();
+      renderPreview();
+    }
+  };
+
+  const setMode = (next) => {
+    mode = next;
+    modeInterpBtn.classList.toggle('on', mode === 'interp');
+    modeOffsetBtn.classList.toggle('on', mode === 'offset');
+    interpBox.style.display = mode === 'interp' ? '' : 'none';
+    offsetBox.style.display = mode === 'offset' ? '' : 'none';
+    hintEl.textContent = t(mode === 'interp' ? 'fit_eleInterpHint' : 'fit_eleOffsetHint');
+    renderPreview();
+  };
+
+  const collectParams = () => {
+    const { loKm, hiKm, isAll } = getRange();
+    if(!isAll && hiKm < loKm){ toast(t('fit_eleBadRange'), false); return null; }
+    if(mode === 'offset'){
+      const raw = offsetMEl.value.trim();
+      const delta = raw === '' ? NaN : Number(raw);
+      if(!Number.isFinite(delta)){ toast(t('fit_eleNeedOffset'), false); return null; }
+      return { startKm: loKm, endKm: isAll ? null : hiKm, mode: 'offset', offsetM: delta };
+    }
+    const sEle = startMEl.value.trim() === '' ? null : Number(startMEl.value);
+    const eEle = endMEl.value.trim() === '' ? null : Number(endMEl.value);
+    if((sEle == null || !Number.isFinite(sEle)) && (eEle == null || !Number.isFinite(eEle))){
+      toast(t('fit_eleNeedVal'), false); return null;
+    }
+    return { startKm: loKm, endKm: isAll ? null : hiKm, mode: 'interp', startEle: sEle, endEle: eEle };
+  };
+
+  const close = () => {
+    mask.classList.remove('show');
+    document.removeEventListener('keydown', onKey);
+  };
+  const onKey = (e) => { if(e.key === 'Escape') close(); };
+  document.addEventListener('keydown', onKey);
+
+  scopeRangeBtn.onclick = () => setScope('range');
+  scopeAllBtn.onclick = () => setScope('all');
+  modeInterpBtn.onclick = () => setMode('interp');
+  modeOffsetBtn.onclick = () => setMode('offset');
+
+  btnCrop.onclick = () => {
+    if(!cfg.cropRange) return;
+    setScope('range', false);
+    startKmEl.value = fmtKm(cfg.cropRange.startKm);
+    endKmEl.value = fmtKm(cfg.cropRange.endKm);
+    prefillEdges(); renderPreview();
+  };
+  btnProf.onclick = () => {
+    if(!cfg.profRange) return;
+    setScope('range', false);
+    startKmEl.value = fmtKm(cfg.profRange.startKm);
+    endKmEl.value = fmtKm(cfg.profRange.endKm);
+    prefillEdges(); renderPreview();
+  };
+  el('manualElePrefillBtn').onclick = () => { prefillEdges(); renderPreview(); };
+
+  startKmEl.oninput = endKmEl.oninput = () => { if(!eleDirty) prefillEdges(); renderPreview(); };
+  startMEl.oninput = endMEl.oninput = () => { eleDirty = true; renderPreview(); };
+  offsetMEl.oninput = () => renderPreview();
+
+  el('manualEleClose').onclick = el('manualEleCancel').onclick = close;
+  mask.onclick = (e) => { if(e.target === mask) close(); };
+
+  applyBtn.onclick = async () => {
+    const params = collectParams();
+    if(!params || typeof cfg.onApply !== 'function') return;
+    const ok = await cfg.onApply(params);
+    if(ok) close();
+  };
+  dlBtn.onclick = async () => {
+    const params = collectParams();
+    if(!params || typeof cfg.onDownload !== 'function') return;
+    const ok = await cfg.onDownload(params);
+    if(ok) close();
+  };
+
+  setMode('interp');
+  setScope('range', false);
+  prefillEdges();
+  mask.classList.add('show');
+  // 等弹窗展示有真实宽度后再绘 SVG 预览
+  requestAnimationFrame(() => renderPreview());
 }
 // ---- 沿途天气（GPX 采样 × ETA）----
 async function tripLoadRouteWeather(){
