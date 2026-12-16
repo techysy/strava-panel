@@ -481,6 +481,12 @@ ipcMain.on('panel-theme', (_e, theme) => {
     panelTheme = (theme === 'light' || theme === 'dark') ? theme : null;
     pushUpdateUi({});   // 主题变化即时推给开着的更新窗
 });
+ipcMain.on('win-exit-fullscreen', (e) => {
+    if (!win || win.isDestroyed() || e.sender !== win.webContents) return;
+    try {
+        if (win.isFullScreen()) win.setFullScreen(false);
+    } catch {}
+});
 
 // 下载进度推送
 function setupUpdateProgressPush() {

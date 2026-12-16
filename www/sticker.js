@@ -218,7 +218,7 @@ const Sticker = (() => {
   function finalizeTrack(meta) {
     const pts = meta.pts || [];
     if (!pts.length && !meta.summaryStats) throw new Error('文件无有效轨迹点');
-    let hasGps = false, hasEle = false, hasTime = false, hasPower = false, hasHr = false, hasCad = false, hasSpeed = false;
+    let hasGps = false, hasEle = false, hasTime = false, hasPower = false, hasHr = false, hasCad = false, hasSpeed = false, hasTemp = false;
     for (const p of pts) {
       if (validLatLon(p.lat, p.lon)) hasGps = true;
       if (p.ele != null && Number.isFinite(p.ele)) hasEle = true;
@@ -227,6 +227,7 @@ const Sticker = (() => {
       if (p.hr != null && Number.isFinite(p.hr) && p.hr > 0) hasHr = true;
       if (p.cad != null && Number.isFinite(p.cad) && p.cad > 0) hasCad = true;
       if (p.spd != null && Number.isFinite(p.spd)) hasSpeed = true;
+      if (p.temp != null && Number.isFinite(p.temp)) hasTemp = true;
     }
     const ss = meta.summaryStats;
     if (ss) {
@@ -236,13 +237,18 @@ const Sticker = (() => {
       if (ss.avgHr != null) hasHr = true;
       if (ss.avgCadence != null) hasCad = true;
       if (ss.avgSpeedKmh != null) hasSpeed = true;
+      if (ss.avgTempC != null) hasTemp = true;
     }
+    if (meta.avgTemp != null && Number.isFinite(meta.avgTemp)) hasTemp = true;
     return {
       kind: meta.kind,
       name: meta.name || '',
       title: meta.title || stemName(meta.name),
       sport: meta.sport || 'cycling',
       calories: meta.calories ?? null,
+      avgTemp: meta.avgTemp ?? null,
+      locationName: meta.locationName || '',
+      locationRegion: meta.locationRegion || '',
       pts,
       cps: normalizeCps(meta.rawCps || [], pts),
       summaryStats: ss || null,
@@ -255,6 +261,7 @@ const Sticker = (() => {
       hasHr,
       hasCad,
       hasSpeed,
+      hasTemp,
     };
   }
 
@@ -270,6 +277,7 @@ const Sticker = (() => {
       title: d.sportName || stemName(fileName),
       sport: d.sport || 'cycling',
       calories: d.calories,
+      avgTemp: d.avgTemp ?? null,
       pts: d.pts,
       rawCps: d.coursePoints || [],
     });
@@ -291,12 +299,15 @@ const Sticker = (() => {
       hr: p.hr ?? null,
       cad: p.cad ?? null,
       pw: p.pw ?? null,
+      temp: p.temp ?? null,
     }));
     const sportRaw = String(parsed.sport || '').toLowerCase();
     let sport = 'cycling';
     if (sportRaw.includes('run')) sport = 'running';
     else if (sportRaw.includes('walk')) sport = 'walking';
     else if (sportRaw.includes('hik')) sport = 'hiking';
+    else if (sportRaw.includes('swim')) sport = 'swimming';
+    else if (sportRaw.includes('work') || sportRaw.includes('train') || sportRaw.includes('yoga') || sportRaw.includes('crossfit')) sport = 'workout';
     return finalizeTrack({
       kind: 'gpx',
       name: fileName || 'route.gpx',
@@ -319,6 +330,7 @@ const Sticker = (() => {
     else if (typeRaw.includes('walk')) sport = 'walking';
     else if (typeRaw.includes('hike')) sport = 'hiking';
     else if (typeRaw.includes('swim')) sport = 'swimming';
+    else if (typeRaw.includes('work') || typeRaw.includes('weight') || typeRaw.includes('crossfit') || typeRaw.includes('yoga') || typeRaw.includes('train')) sport = 'workout';
 
     const startMs = Date.parse(act.start_date || act.start_date_local || '');
     const startUnix = Number.isFinite(startMs) ? Math.round(startMs / 1000) : null;
@@ -330,7 +342,8 @@ const Sticker = (() => {
     const pwArr = streams.watts?.data || [];
     const hrArr = streams.heartrate?.data || [];
     const cadArr = streams.cadence?.data || [];
-    const n = Math.max(latlngArr.length, timeArr.length, distArr.length, altArr.length, pwArr.length, hrArr.length);
+    const tempArr = streams.temp?.data || [];
+    const n = Math.max(latlngArr.length, timeArr.length, distArr.length, altArr.length, pwArr.length, hrArr.length, tempArr.length);
 
     const pts = [];
     for (let i = 0; i < n; i++) {
@@ -349,6 +362,7 @@ const Sticker = (() => {
         pw: pwArr[i] != null && Number.isFinite(pwArr[i]) ? pwArr[i] : null,
         hr: hrArr[i] != null && Number.isFinite(hrArr[i]) ? hrArr[i] : null,
         cad: cadArr[i] != null && Number.isFinite(cadArr[i]) ? cadArr[i] : null,
+        temp: tempArr[i] != null && Number.isFinite(tempArr[i]) ? tempArr[i] : null,
       });
     }
 
@@ -383,6 +397,7 @@ const Sticker = (() => {
       maxHr: act.max_heartrate != null ? Math.round(Number(act.max_heartrate)) : null,
       avgCadence: act.average_cadence != null ? Math.round(Number(act.average_cadence)) : null,
       calories: act.kilojoules != null ? Math.round(Number(act.kilojoules)) : null,
+      avgTempC: act.average_temp != null && Number.isFinite(Number(act.average_temp)) ? Math.round(Number(act.average_temp) * 10) / 10 : null,
       segments: [],
       profile: [],
       cps: [],
@@ -394,6 +409,7 @@ const Sticker = (() => {
       title: act.name || `Activity #${act.id}`,
       sport,
       calories: summaryStats.calories,
+      avgTemp: summaryStats.avgTempC,
       pts,
       summaryStats,
       dbStats: payload.dbStats || null,
@@ -406,6 +422,7 @@ const Sticker = (() => {
     const pts = track && track.pts ? track.pts : [];
     const hasGainOvr = opts.elevGainOverride != null && opts.elevGainOverride !== '' && Number.isFinite(Number(opts.elevGainOverride));
     const hasMaxEleOvr = opts.maxEleOverride != null && opts.maxEleOverride !== '' && Number.isFinite(Number(opts.maxEleOverride));
+    const hasTempOvr = opts.tempOverride != null && opts.tempOverride !== '' && Number.isFinite(Number(opts.tempOverride));
     if (!pts.length && track && track.summaryStats) {
       const base = { ...track.summaryStats, dbStats: track.dbStats || null };
       const rawMaxEle = base.maxEle ?? null;
@@ -413,6 +430,7 @@ const Sticker = (() => {
         ...base,
         elevGain: hasGainOvr ? Math.max(0, Math.round(Number(opts.elevGainOverride))) : base.elevGain,
         maxEle: hasMaxEleOvr ? Math.round(Number(opts.maxEleOverride)) : base.maxEle,
+        avgTempC: hasTempOvr ? Math.round(Number(opts.tempOverride) * 10) / 10 : (base.avgTempC ?? track.avgTemp ?? null),
         _rawMinEle: base.minEle ?? null,
         _rawMaxEle: rawMaxEle,
         elevGainOverridden: hasGainOvr,
@@ -441,6 +459,7 @@ const Sticker = (() => {
     let pwSum = 0, pwW = 0, maxPower = null, workJ = 0;
     let hrSum = 0, hrW = 0, maxHr = null;
     let cadSum = 0, cadW = 0;
+    let tempSum = 0, tempW = 0, minTempC = null, maxTempC = null;
 
     const profile = [];
     const segments = [];
@@ -564,6 +583,12 @@ const Sticker = (() => {
         cadSum += p.cad * w;
         cadW += w;
       }
+      if (p.temp != null && Number.isFinite(p.temp) && p.temp > -60 && p.temp < 70) {
+        tempSum += p.temp * w;
+        tempW += w;
+        if (minTempC === null || p.temp < minTempC) minTempC = p.temp;
+        if (maxTempC === null || p.temp > maxTempC) maxTempC = p.temp;
+      }
 
       if (p.distM != null && lastDistM == null) lastDistM = p.distM;
       cumKmAt.set(i, (distM + pendingGpsM) / 1000);
@@ -636,11 +661,35 @@ const Sticker = (() => {
       maxHr,
       avgCadence: ss?.avgCadence ?? (cadW > 0 ? Math.round(cadSum / cadW) : null),
       calories,
+      avgTempC: hasTempOvr ? Math.round(Number(opts.tempOverride) * 10) / 10 : (tempW > 0 ? Math.round((tempSum / tempW) * 10) / 10 : (ss?.avgTempC ?? track.avgTemp ?? null)),
+      minTempC,
+      maxTempC,
       segments,
       profile,
       cps,
+      cumKmAt,
       dbStats: track.dbStats || null,
     };
+  }
+
+  function indexAtSegKm(track, i0 = 0, i1 = null, targetKm = 0, cumKmAt = null) {
+    const pts = (track && track.pts) || [];
+    if (!pts.length) return 0;
+    const a = Math.max(0, Math.min(pts.length - 1, Math.floor(i0) || 0));
+    const b = Math.max(a, Math.min(pts.length - 1, i1 == null ? pts.length - 1 : Math.floor(i1)));
+    const want = Math.max(0, Number(targetKm) || 0);
+    const map = cumKmAt instanceof Map ? cumKmAt : computeStats(track, a, b).cumKmAt;
+    let bestIdx = a;
+    let bestDiff = Infinity;
+    for (let i = a; i <= b; i++) {
+      const k = map && map.has(i) ? map.get(i) : 0;
+      const d = Math.abs(k - want);
+      if (d < bestDiff) {
+        bestDiff = d;
+        bestIdx = i;
+      }
+    }
+    return bestIdx;
   }
 
   // ---- 轨迹累计里程与手动海拔校准（GPX / FIT / 骑行库通用）----
@@ -928,6 +977,7 @@ const Sticker = (() => {
     maxEle:      { zh: '最高海拔',   en: 'Max Elev' },
     calories:    { zh: '消耗热量',   en: 'Calories' },
     co2Saved:    { zh: '减少碳排',   en: 'CO2 Saved' },
+    avgTemp:     { zh: '温度',       en: 'Temp' },
     yearTotalKm: { zh: '今年累计',   en: 'YTD Dist' },
     yearCount:   { zh: '今年次数',   en: 'YTD Rides' },
     monthTotalKm:{ zh: '本月累计',   en: 'Month Dist' },
@@ -1015,6 +1065,12 @@ const Sticker = (() => {
         const kg = (stats.distanceKm * 0.2175).toFixed(2);
         return { key, label, value: kg, unit: 'kg CO2', text: `${kg} kg CO2` };
       }
+      case 'avgTemp': {
+        if (stats.avgTempC == null) return null;
+        const v = unit === 'imperial' ? Math.round(stats.avgTempC * 9 / 5 + 32) : Math.round(stats.avgTempC);
+        const u = unit === 'imperial' ? '°F' : '°C';
+        return { key, label, value: String(v), unit: u, text: `${v} ${u}` };
+      }
       case 'yearTotalKm': {
         if (!stats.dbStats || stats.dbStats.yearKm == null) return null;
         const raw = Number(stats.dbStats.yearKm);
@@ -1068,13 +1124,17 @@ const Sticker = (() => {
     { id: 'cornerStamp', zh: '角标印章',        en: 'Corner Stamp' },
     { id: 'routeOnly',   zh: '纯轨迹轮廓',      en: 'Route Only' },
     { id: 'split',       zh: '左轨右数',        en: 'Route + Stats' },
-    { id: 'leftRail',    zh: '左侧数据条',      en: 'Left Data Rail' },
-    { id: 'bar',         zh: '底部横条',        en: 'Bottom Strip' },
-    { id: 'minimalDual', zh: '双行极简底栏',    en: 'Minimal Dual Bar' },
-    { id: 'stravaPro',   zh: 'Pro 宽幅条幅',    en: 'Pro Banner' },
-    { id: 'climb',       zh: '赛段爬坡剖面',    en: 'Climb Profile' },
-    { id: 'hud',         zh: 'HUD 仪表叠层',    en: 'HUD Telemetry' },
-    { id: 'badge',       zh: '极简角标',        en: 'Compact Badge' },
+    { id: 'leftRail',      zh: '左侧数据条',   en: 'Left Data Rail' },
+    { id: 'rightRail',     zh: '右侧竖排',     en: 'Right Data Rail' },
+    { id: 'bar',           zh: '底部横条',     en: 'Bottom Strip' },
+    { id: 'minimalDual',   zh: '双行极简底栏', en: 'Minimal Dual Bar' },
+    { id: 'stravaPro',     zh: 'Pro 宽幅条幅', en: 'Pro Banner' },
+    { id: 'climb',         zh: '赛段爬坡剖面', en: 'Climb Profile' },
+    { id: 'hud',           zh: 'HUD 仪表叠层', en: 'HUD Telemetry' },
+    { id: 'badge',         zh: '极简角标',     en: 'Compact Badge' },
+    { id: 'tempPill',      zh: '温度胶囊',     en: 'Temp Pill' },
+    { id: 'timePill',      zh: '开始时间胶囊', en: 'Start Time Pill' },
+    { id: 'locationStamp', zh: '地点印章',     en: 'Location Stamp' },
   ];
 
   const COLORS = [
@@ -1558,13 +1618,17 @@ const Sticker = (() => {
         cornerStamp: [680, 680],
         routeOnly:   [860, 860],
         split:       [1060, 620],
-        leftRail:    [980, 740],
-        bar:         [1120, 680],
-        minimalDual: [1080, 560],
-        stravaPro:   [1120, 440],
-        climb:       [960, 760],
-        hud:         [980, 760],
-        badge:       [640, 520],
+        leftRail:      [980, 740],
+        rightRail:     [760, 1080],
+        bar:           [1120, 680],
+        minimalDual:   [1080, 560],
+        stravaPro:     [1120, 440],
+        climb:         [960, 760],
+        hud:           [980, 760],
+        badge:         [640, 520],
+        tempPill:      [640, 480],
+        timePill:      [640, 480],
+        locationStamp: [640, 440],
       };
       const pair = autoMap[preset];
       if (pair) { baseW = pair[0]; baseH = pair[1]; }
@@ -1629,7 +1693,74 @@ const Sticker = (() => {
     return !!showRoute && Array.isArray(stats?.segments) && stats.segments.some(s => s && s.length > 0);
   }
 
+  // Strava 官方运动图标 SVG 矢量路径（提取自 Strava CDN sports_bike_normal_small 与 strava.com/challenges）
+  const SPORT_GLYPHS = {
+    cycling: {
+      w: 24,
+      h: 24,
+      paths: [
+        'm4 4v2h1.70532l1.42755 2.4982-.83584 1.6717c-.41364-.1108-.84844-.1699-1.29703-.1699-2.76142 0-5 2.2386-5 5s2.23858 5 5 5c2.41896 0 4.43671-1.7178 4.89998-4h1.10002c.3589 0 .6902-.1923.8682-.5039l3.6073-6.31272.6385 1.73312c-1.279.9056-2.114 2.397-2.114 4.0835 0 2.7614 2.2386 5 5 5s5-2.2386 5-5-2.2386-5-5-5c-.3607 0-.7124.0382-1.0514.1107l-1.5145-4.1107h3.0659c.2761 0 .5.22386.5.5s-.2239.5-.5.5h-.5v2h.5c1.3807 0 2.5-1.11929 2.5-2.5s-1.1193-2.5-2.5-2.5h-4.5c-.327 0-.6333.15984-.8203.42803-.187.2682-.2311.61088-.118.91768l.6094 1.65429h-6.09085l-.57143-1h.99118v-2zm4.32544 6.5852 1.95136 3.4148h-3.65877zm3.17456 1.5243-1.77689-3.1095h3.55369zm-6.5-.1095c.12549 0 .24919.0077.37063.0227l-1.26506 2.5301c-.15499.31-.13843.6781.04378.9729s.50407.4743.85065.4743h2.82929c-.41183 1.1652-1.52307 2-2.82929 2-1.65685 0-3-1.3431-3-3s1.34315-3 3-3zm11.8483.9095 1.0591 2.8745 1.8766-.6914-1.132-3.0726c.1142-.0132.2303-.02.348-.02 1.6569 0 3 1.3431 3 3s-1.3431 3-3 3-3-1.3431-3-3c0-.8129.3233-1.5502.8483-2.0905z',
+      ],
+    },
+    running: {
+      w: 16,
+      h: 16,
+      paths: [
+        'M5.783 0c-.492 0-.969.175-1.344.494l-2 1.7a.042.042 0 01-.013.008L.417 2.91A.625.625 0 000 3.5c0 1.05.134 1.834.387 2.459.258.636.622 1.063 1.009 1.418.193.178.381.331.563.48.545.446 1.04.851 1.488 1.735.693 1.714 1.576 3.093 2.954 4.03C7.784 14.56 9.584 15 12 15c1.368 0 2.312-.306 2.948-.785a2.596 2.596 0 001.002-1.554c.14-.657-.234-1.19-.6-1.484l-2.58-2.073a.708.708 0 01-.234-.346l-2.081-6.842A1.292 1.292 0 009.219 1h-.9c-.348 0-.682.14-.925.39l-.398.408-.335-1.14A.915.915 0 005.783 0zm-.534 1.446a.825.825 0 01.294-.16l.856 2.916 1.89-1.94a.042.042 0 01.03-.012h.9c.018 0 .034.012.04.03L10.087 5H8v1.25h2.467l.228.75H9v1.25h2.075l.266.872c.114.376.34.71.646.956l1.929 1.55c-.515.067-1.166.122-1.916.122-1.33 0-2.143-.27-2.723-.684-.592-.424-1.015-1.048-1.474-1.92-.15-.285-.302-.593-.463-.92-.75-1.523-1.7-3.453-3.662-5.444zM2.595 3.467c1.937 1.9 2.832 3.71 3.606 5.277.168.34.33.67.496.985.479.91 1.014 1.754 1.854 2.354.853.61 1.946.917 3.449.917 1.038 0 1.905-.097 2.516-.195l.062-.01a1.413 1.413 0 01-.38.421c-.357.268-1.009.534-2.198.534-2.275 0-3.796-.415-4.897-1.163-1.098-.746-1.86-1.88-2.506-3.487a.625.625 0 00-.021-.047C3.993 7.893 3.239 7.28 2.66 6.81c-.155-.125-.297-.24-.42-.354-.294-.27-.527-.55-.695-.967-.145-.358-.255-.844-.287-1.55z',
+      ],
+    },
+    swimming: {
+      w: 18,
+      h: 16,
+      paths: [
+        'M12.03 1.544a.625.625 0 00-1.06 0c-.277.443-.57.738-.878.924-.305.184-.658.282-1.092.282s-.787-.098-1.092-.282c-.309-.186-.601-.481-.878-.924l-1.06.662c.354.566.776 1.021 1.292 1.332C7.782 3.853 8.364 4 9 4c.636 0 1.217-.147 1.738-.462.28-.169.533-.38.762-.629.23.249.482.46.762.63.52.314 1.102.461 1.738.461s1.217-.147 1.738-.462c.516-.31.938-.766 1.292-1.332l-1.06-.662c-.277.443-.57.738-.878.924-.305.184-.658.282-1.092.282s-.787-.098-1.092-.282c-.309-.186-.601-.481-.878-.924zM6.5 6.25c.216 0 .416.111.53.294.277.443.57.738.878.924.305.184.658.282 1.092.282.434 0 .787-.098 1.092-.282.309-.186.601-.481.878-.924a.625.625 0 011.06 0c.277.443.57.738.878.924.305.184.658.282 1.092.282s.787-.098 1.092-.282c.308-.186.601-.481.878-.924l1.06.662c-.354.566-.776 1.021-1.292 1.332C15.218 8.853 14.636 9 14 9s-1.217-.147-1.738-.462c-.28-.169-.533-.38-.762-.629-.23.249-.482.46-.762.63C10.218 8.852 9.636 9 9 9c-.636 0-1.217-.147-1.738-.462-.28-.169-.533-.38-.762-.629-.23.249-.482.46-.762.63C5.218 8.852 4.636 9 4 9s-1.217-.147-1.738-.462c-.516-.311-.938-.766-1.292-1.332l1.06-.662c.277.443.57.738.878.924.305.184.658.282 1.092.282.434 0 .787-.098 1.092-.282.309-.186.601-.481.878-.924a.625.625 0 01.53-.294zM6.5 11.25c.216 0 .416.111.53.294.277.443.57.738.878.924.305.184.658.282 1.092.282s.787-.098 1.092-.282c.309-.186.601-.481.878-.924l1.06.662c-.354.566-.776 1.021-1.292 1.332-.52.314-1.102.462-1.738.462s-1.217-.147-1.738-.462c-.28-.169-.533-.38-.762-.629-.23.249-.482.46-.762.63C5.218 13.851 4.636 14 4 14s-1.217-.147-1.738-.462c-.516-.311-.938-.766-1.292-1.332l1.06-.662c.277.443.57.738.878.924.305.184.658.282 1.092.282.434 0 .787-.098 1.092-.282.309-.186.601-.481.878-.924a.625.625 0 01.53-.294z',
+      ],
+    },
+    walking: {
+      w: 16,
+      h: 16,
+      paths: [
+        'M6.545 3c.635 0 1.257.184 1.79.529l2.487 1.611.005-.007.478.32 3.12 1.425A2.697 2.697 0 0116 9.331V9.357c-.004.11-.05.787-.638 1.44-.603.67-1.673 1.203-3.507 1.203H1.52a1.52 1.52 0 01-.843-2.786l.101-.067A.498.498 0 001 8.733v-4.3c0-.584.474-1.058 1.058-1.058.478 0 .926.228 1.207.614l.553.761h.942l-.344-.902A.625.625 0 015 3zm3.584 3.18l-.58-.376-.709 1.063-1.04-.694.699-1.048-.844-.547a2.042 2.042 0 00-1.11-.328h-.638L6.574 6H3.182l-.928-1.275-.004-.006V8.75H12c.417 0 .675-.192 1.102-.545l.031-.025c.123-.102.262-.216.42-.326L11.223 6.79l-.717 1.077-1.04-.694zm4.474 2.516c-.224.085-.43.246-.705.474l-.031.025C13.462 9.53 12.893 10 12 10H1.706c-.072.068-.15.13-.234.187l-.102.067a.27.27 0 00.15.496h10.335c1.588 0 2.276-.454 2.578-.79.273-.302.312-.599.317-.644a1.443 1.443 0 00-.147-.62z',
+      ],
+    },
+    hiking: {
+      w: 16,
+      h: 16,
+      paths: [
+        'M5.086 1.86C5.45 1.322 6.058 1 6.707 1h.626c.284 0 .532.191.605.465l.568 2.15a4.708 4.708 0 003.206 3.308l2.413.719A2.625 2.625 0 0116 10.157v.253c0 .217-.026.477-.134.738a4.426 4.426 0 01-1.311 1.73C13.775 13.504 12.632 14 11 14H9.333a.625.625 0 01-.16-.02l-2.307-.614-.41.437A.625.625 0 016 14H2.625A2.625 2.625 0 010 11.375v-.24c0-.445.151-.877.43-1.224l.423-.53.415-4.599A1.958 1.958 0 013.218 3h1.095zm1.621.39a.708.708 0 00-.586.311L4.976 4.25H3.218a.708.708 0 00-.705.645L2.143 9c1.471.011 2.22.204 2.827.406l.211.072c.457.156.79.271 1.486.271h5c.294 0 .456-.073.573-.157.14-.1.254-.241.43-.472l.016-.022c.103-.135.23-.303.393-.465l-1.724-.514a5.96 5.96 0 01-.452-.154L9.441 9.433l-.886-.882 1.186-1.19a5.96 5.96 0 01-.692-.542L7.937 7.935l-.886-.882 1.165-1.17c-.174-.242-.33-.498-.467-.767L6.433 6.437l-.885-.882 1.721-1.728-.417-1.577zm-5.302 8.442a.708.708 0 00-.155.442v.241c0 .76.616 1.375 1.375 1.375H5.73l.737-.783 2.948.783H11c1.36 0 2.223-.406 2.772-.846.558-.45.828-.967.94-1.235a.684.684 0 00.038-.26v-.252c0-.333-.12-.645-.325-.887a.788.788 0 00-.332.137c-.14.1-.253.241-.43.472l-.016.022c-.157.206-.372.49-.68.709-.34.244-.761.39-1.3.39h-5c-.909 0-1.414-.174-1.896-.34l-.196-.067c-.499-.166-1.142-.343-2.575-.343h-.241z',
+      ],
+    },
+    workout: {
+      w: 16,
+      h: 16,
+      paths: [
+        'M7.475 1.32a.038.038 0 01.014-.015.045.045 0 01.02-.004c.01 0 .017.002.021.004a.038.038 0 01.015.014l2.894 4.341a1.292 1.292 0 002.133.024l.906-1.294a.327.327 0 01.268-.14H15V3h-1.254c-.515 0-.997.252-1.292.673l-.906 1.295a.039.039 0 01-.015.013.044.044 0 01-.02.004.045.045 0 01-.02-.004.038.038 0 01-.014-.014L8.585.626a1.292 1.292 0 00-2.161.018L5.005 2.85A.327.327 0 014.73 3H1v1.25h3.73c.537 0 1.037-.273 1.327-.724z',
+        'M5.16 5.522a1.292 1.292 0 012.109.023l2.876 4.16a.039.039 0 00.014.014.045.045 0 00.02.004.044.044 0 00.02-.004.038.038 0 00.015-.014l1.305-1.992A1.577 1.577 0 0112.84 7H15v1.25h-2.162a.327.327 0 00-.273.148l-1.306 1.992a1.292 1.292 0 01-2.142.026L6.24 6.256a.038.038 0 00-.014-.014.044.044 0 00-.02-.004.044.044 0 00-.019.004.038.038 0 00-.015.013L5.2 7.598c-.297.41-.772.652-1.278.652H1V7h2.922c.105 0 .204-.05.265-.135z',
+        'M5.22 10.282a.038.038 0 00-.015.014l-1.468 2.242a1.577 1.577 0 01-1.32.712H1V12h1.417c.11 0 .213-.055.274-.148l1.468-2.24a1.292 1.292 0 012.143-.027l2.885 4.172c.006.009.01.012.014.014a.044.044 0 00.02.004.044.044 0 00.019-.004.038.038 0 00.014-.012l.841-1.126A1.577 1.577 0 0111.36 12H15v1.25h-3.641c-.103 0-.2.05-.262.132l-.841 1.125a1.292 1.292 0 01-2.097-.039l-2.885-4.172a.039.039 0 00-.014-.014.045.045 0 00-.02-.004.045.045 0 00-.02.004z',
+      ],
+    },
+  };
+
   function drawBikeGlyph(ctx, cx, cy, size, color) {
+    drawSportGlyph(ctx, cx, cy, size, color, 'cycling');
+  }
+
+  function drawSportGlyph(ctx, cx, cy, size, color, sport) {
+    const spec = SPORT_GLYPHS[sport] || SPORT_GLYPHS.cycling;
+    if (typeof Path2D !== 'undefined' && spec) {
+      const s = size / Math.max(spec.w, spec.h);
+      ctx.save();
+      ctx.translate(cx - (spec.w * s) / 2, cy - (spec.h * s) / 2);
+      ctx.scale(s, s);
+      ctx.shadowColor = 'rgba(0,0,0,0.35)';
+      ctx.shadowBlur = 4 / s;
+      ctx.fillStyle = color;
+      for (const d of spec.paths) ctx.fill(new Path2D(d));
+      ctx.restore();
+      return;
+    }
+
+    // Node 无全局 Path2D 环境时的线稿降级绘制
     const s = size / 24;
     ctx.save();
     ctx.translate(cx - 12 * s, cy - 12 * s);
@@ -1638,67 +1769,44 @@ const Sticker = (() => {
     ctx.lineWidth = 2.1;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
-    ctx.beginPath(); ctx.arc(5.5, 17.5, 3.5, 0, Math.PI * 2); ctx.stroke();
-    ctx.beginPath(); ctx.arc(18.5, 17.5, 3.5, 0, Math.PI * 2); ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(5.5, 17.5); ctx.lineTo(10, 10); ctx.lineTo(16, 10); ctx.lineTo(18.5, 17.5);
-    ctx.moveTo(10, 10); ctx.lineTo(13, 17.5);
-    ctx.moveTo(15, 7); ctx.lineTo(18, 7); ctx.lineTo(16, 10);
-    ctx.stroke();
-    ctx.restore();
-  }
-
-  function drawSportGlyph(ctx, cx, cy, size, color, sport) {
     if (sport === 'running' || sport === 'walking') {
-      const s = size / 24;
-      ctx.save();
-      ctx.translate(cx - 12 * s, cy - 12 * s);
-      ctx.scale(s, s);
-      ctx.strokeStyle = color;
-      ctx.lineWidth = 2.1;
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
       ctx.beginPath(); ctx.arc(14.5, 5, 2.2, 0, Math.PI * 2); ctx.stroke();
       ctx.beginPath();
       ctx.moveTo(7, 11); ctx.lineTo(11, 8.5); ctx.lineTo(14, 11); ctx.lineTo(18, 10);
       ctx.moveTo(12.5, 10); ctx.lineTo(10.5, 15); ctx.lineTo(6.5, 19.5);
       ctx.moveTo(11.5, 14.5); ctx.lineTo(15.5, 17); ctx.lineTo(17.5, 20.5);
       ctx.stroke();
-      ctx.restore();
-      return;
-    }
-    if (sport === 'hiking') {
-      const s = size / 24;
-      ctx.save();
-      ctx.translate(cx - 12 * s, cy - 12 * s);
-      ctx.scale(s, s);
-      ctx.strokeStyle = color;
-      ctx.lineWidth = 2.1;
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
+    } else if (sport === 'hiking') {
       ctx.beginPath();
       ctx.moveTo(3, 19); ctx.lineTo(9.5, 7); ctx.lineTo(14.5, 15.5); ctx.lineTo(17.5, 11); ctx.lineTo(21, 19); ctx.closePath();
       ctx.stroke();
-      ctx.restore();
-      return;
-    }
-    if (sport === 'swimming') {
-      const s = size / 24;
-      ctx.save();
-      ctx.translate(cx - 12 * s, cy - 12 * s);
-      ctx.scale(s, s);
-      ctx.strokeStyle = color;
-      ctx.lineWidth = 2.1;
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
+    } else if (sport === 'swimming') {
       ctx.beginPath();
       ctx.moveTo(3, 13); ctx.lineTo(6, 10.5); ctx.lineTo(9, 13); ctx.lineTo(12, 10.5); ctx.lineTo(15, 13); ctx.lineTo(18, 10.5); ctx.lineTo(21, 13);
       ctx.moveTo(3, 18); ctx.lineTo(6, 15.5); ctx.lineTo(9, 18); ctx.lineTo(12, 15.5); ctx.lineTo(15, 18); ctx.lineTo(18, 15.5); ctx.lineTo(21, 18);
       ctx.stroke();
-      ctx.restore();
-      return;
+    } else if (sport === 'workout') {
+      ctx.beginPath();
+      ctx.moveTo(4, 6); ctx.lineTo(20, 6);
+      ctx.moveTo(4, 12); ctx.lineTo(20, 12);
+      ctx.moveTo(4, 18); ctx.lineTo(20, 18);
+      ctx.stroke();
+    } else {
+      ctx.beginPath(); ctx.arc(5.2, 16.8, 3.8, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.arc(18.8, 16.8, 3.8, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(5.6, 6.8); ctx.lineTo(9.4, 6.8);
+      ctx.moveTo(7.4, 6.8); ctx.lineTo(11.0, 16.8);
+      ctx.moveTo(5.2, 16.8); ctx.lineTo(11.0, 16.8);
+      ctx.moveTo(5.2, 16.8); ctx.lineTo(8.5, 9.6);
+      ctx.moveTo(8.5, 9.6); ctx.lineTo(15.9, 9.6);
+      ctx.moveTo(11.0, 16.8); ctx.lineTo(15.9, 9.6);
+      ctx.moveTo(15.4, 7.6); ctx.lineTo(18.8, 16.8);
+      ctx.moveTo(15.4, 7.6); ctx.lineTo(18.0, 7.6);
+      ctx.arc(18.0, 9.4, 1.8, -Math.PI * 0.5, Math.PI * 0.5, false);
+      ctx.stroke();
     }
-    drawBikeGlyph(ctx, cx, cy, size, color);
+    ctx.restore();
   }
 
   function drawMetricRow(ctx, list, box, th, fSpec, opts = {}) {
@@ -3039,6 +3147,259 @@ const Sticker = (() => {
           ctx.restore();
         });
       }
+    } else if (preset === 'rightRail') {
+      // Strava 新版右侧竖排旋转数据条：左上品牌标 + 居中轨迹(可切换隐藏) + 右边缘竖排三组双行指标
+      const railW = Math.round(Math.min(164, Math.max(116, W * 0.20)));
+      const bSpec = resolveBrandSpec(cfg);
+      let topY = pad + 4;
+      if (bSpec.id !== 'none') topY += 30;
+      if (titleText) topY += 24;
+      if (dateStr) topY += 20;
+
+      if (hasRoute) {
+        const routeBox = {
+          x: pad,
+          y: topY + 10,
+          w: Math.max(120, W - pad * 2 - railW - 16),
+          h: Math.max(120, H - pad - topY - 18),
+        };
+        drawRoute(ctx, projectSegments(stats.segments, routeBox, cfg), stats, cfg);
+      }
+
+      const railX = W - pad - railW;
+      const railCenterX = railX + railW / 2;
+      withTextTransform(ctx, railCenterX, H / 2, cfg, () => {
+        ctx.save();
+        applyTextShadow(ctx, th, 10);
+        let hy = pad + 4;
+        if (bSpec.id !== 'none') {
+          drawBrandMark(ctx, pad, hy, 22, 'left', cfg, th);
+          hy += 30;
+        }
+        if (titleText) {
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'top';
+          ctx.fillStyle = th.sub;
+          setCanvasFont(ctx, fSpec, 15, { role: 'label' });
+          paintText(ctx, th, titleText.slice(0, 24), pad, hy, Math.max(120, W - pad * 2 - railW - 20), 2);
+          hy += 24;
+        }
+        if (dateStr) {
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'top';
+          ctx.fillStyle = th.sub;
+          setCanvasFont(ctx, fSpec, 13, { role: 'label' });
+          paintText(ctx, th, dateStr, pad, hy, Math.max(120, W - pad * 2 - railW - 20), 2);
+        }
+
+        const list = items.slice(0, 6);
+        const pairs = [];
+        for (let i = 0; i < list.length; i += 2) pairs.push(list.slice(i, i + 2));
+        if (!pairs.length) {
+          ctx.restore();
+          return;
+        }
+        const railH = Math.max(220, H - pad * 2);
+        const gCount = pairs.length;
+        const gGap = gCount > 1 ? Math.max(16, Math.round(railH * 0.03)) : 0;
+        const groupLen = Math.min(280, Math.max(110, Math.floor((railH - gGap * (gCount - 1)) / gCount)));
+        const totalUsed = gCount * groupLen + Math.max(0, gCount - 1) * gGap;
+        const bottomStart = H - pad - Math.max(0, (railH - totalUsed) / 2);
+        const rowGap = Math.min(34, Math.max(24, Math.round(railW * 0.24)));
+        const lblPx = Math.min(16, Math.max(12, Math.round(groupLen * 0.068)));
+        const valPx = Math.min(22, Math.max(15, Math.round(groupLen * 0.095)));
+
+        for (let g = 0; g < gCount; g++) {
+          const pair = pairs[g];
+          const gy = bottomStart - g * (groupLen + gGap);
+          ctx.save();
+          ctx.translate(railCenterX, gy);
+          ctx.rotate(-Math.PI / 2);
+          const ys = pair.length === 2 ? [-rowGap / 2, rowGap / 2] : [0];
+          pair.forEach((it, idx) => {
+            const ry = ys[idx];
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'middle';
+            ctx.fillStyle = th.sub;
+            setCanvasFont(ctx, fSpec, lblPx, { role: 'label' });
+            paintText(ctx, th, it.label, 0, ry, groupLen * 0.44, 2);
+
+            ctx.textAlign = 'right';
+            ctx.fillStyle = th.fg;
+            setCanvasFont(ctx, fSpec, valPx, { role: 'value' });
+            paintText(ctx, th, it.text, groupLen, ry, groupLen * 0.55, 2.5);
+          });
+          ctx.restore();
+        }
+        ctx.restore();
+      });
+    } else if (preset === 'tempPill' || preset === 'timePill') {
+      // Strava 新版胶囊温度 / 开始时间贴纸：居中细线圆角胶囊 + 斜体数值 + 运动图标 + 底部品牌标
+      const lang = cfg.lang === 'en' ? 'en' : 'zh';
+      const isTime = preset === 'timePill';
+      let pillVal = '';
+      if (isTime) {
+        const customT = cfg.startTimeText != null ? String(cfg.startTimeText).trim() : '';
+        if (customT) {
+          pillVal = customT;
+        } else if (stats.startUnix) {
+          const d = new Date(stats.startUnix * 1000);
+          const p2 = n => String(n).padStart(2, '0');
+          pillVal = `${p2(d.getHours())}:${p2(d.getMinutes())}`;
+        } else {
+          pillVal = '--:--';
+        }
+      } else {
+        const rawT = (cfg.tempC != null && cfg.tempC !== '' && Number.isFinite(Number(cfg.tempC)))
+          ? Number(cfg.tempC)
+          : stats.avgTempC;
+        if (rawT != null && Number.isFinite(rawT)) {
+          const v = cfg.unit === 'imperial' ? Math.round(rawT * 9 / 5 + 32) : Math.round(rawT);
+          pillVal = `${v} ${cfg.unit === 'imperial' ? '°F' : '°C'}`;
+        } else {
+          pillVal = cfg.unit === 'imperial' ? '-- °F' : '-- °C';
+        }
+      }
+
+      withTextTransform(ctx, W / 2, H / 2, cfg, () => {
+        ctx.save();
+        const valPx = Math.min(68, Math.max(38, Math.round(Math.min(W, H) * 0.115)));
+        setCanvasFont(ctx, fSpec, valPx, { role: 'value', italic: true });
+        const tw = typeof ctx.measureText === 'function' ? ctx.measureText(pillVal).width : pillVal.length * valPx * 0.62;
+        const icSz = Math.round(valPx * 0.92);
+        const icGap = Math.round(valPx * 0.28);
+        const pillH = Math.round(valPx * 1.72);
+        const pillW = Math.min(W - pad * 2, Math.max(220, Math.round(icSz + icGap + tw + valPx * 1.3)));
+        const topLbl = isTime ? (lang === 'en' ? 'START TIME' : '开始时间') : '';
+        const topLblH = topLbl ? 26 : 0;
+        const bSpec = resolveBrandSpec(cfg);
+        const bH = bSpec.id !== 'none' ? 18 : 0;
+        const totalH = topLblH + pillH + (bH ? 16 + bH : 0) + (dateStr ? 22 : 0);
+        const startY = Math.round((H - totalH) / 2);
+
+        applyTextShadow(ctx, th, 10);
+        if (topLbl) {
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'top';
+          ctx.fillStyle = th.sub;
+          setCanvasFont(ctx, fSpec, 16, { role: 'label' });
+          paintText(ctx, th, topLbl, W / 2, startY, W - pad * 2, 2);
+        }
+
+        const pillY = startY + topLblH;
+        const pillX = Math.round((W - pillW) / 2);
+        ctx.save();
+        ctx.fillStyle = cfg.textTheme === 'dark' ? 'rgba(255,255,255,0.45)' : 'rgba(0,0,0,0.22)';
+        ctx.strokeStyle = th.fg;
+        ctx.lineWidth = 2;
+        roundRect(ctx, pillX, pillY, pillW, pillH, pillH / 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+
+        const contentW = Math.min(pillW - 36, icSz + icGap + tw);
+        const cx0 = W / 2 - contentW / 2;
+        const midY = pillY + pillH / 2;
+        drawSportGlyph(ctx, cx0 + icSz / 2, midY, icSz, accent, track?.sport);
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = th.fg;
+        setCanvasFont(ctx, fSpec, valPx, { role: 'value', italic: true });
+        paintText(ctx, th, pillVal, cx0 + icSz + icGap, midY + 2, pillW - icSz - icGap - 32, 3);
+
+        let footY = pillY + pillH + 16;
+        if (bH > 0) {
+          drawBrandMark(ctx, W / 2, footY, bH, 'center', cfg, th);
+          footY += bH + 8;
+        }
+        if (dateStr) {
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'top';
+          ctx.fillStyle = th.sub;
+          setCanvasFont(ctx, fSpec, 13, { role: 'label' });
+          paintText(ctx, th, dateStr, W / 2, footY, W - pad * 2, 2);
+        }
+        ctx.restore();
+      });
+    } else if (preset === 'locationStamp') {
+      // Strava 新版地点横线印章：运动图标 + 地点名 / 横向分割线 / 左 STRAVA + 右国家地区
+      const lang = cfg.lang === 'en' ? 'en' : 'zh';
+      const sportFallback = {
+        cycling: lang === 'en' ? 'CYCLING' : '骑行',
+        running: lang === 'en' ? 'RUNNING' : '跑步',
+        hiking:  lang === 'en' ? 'HIKING'  : '徒步',
+        walking: lang === 'en' ? 'WALKING' : '步行',
+        swimming:lang === 'en' ? 'SWIMMING': '游泳',
+      }[track?.sport || 'cycling'] || (lang === 'en' ? 'ACTIVITY' : '运动');
+      const locName = (cfg.locationName != null && String(cfg.locationName).trim())
+        || track?.locationName
+        || titleText
+        || (lang === 'en' ? 'LOCATION' : '骑行地点');
+      const locRegion = (cfg.locationRegion != null && String(cfg.locationRegion).trim())
+        || track?.locationRegion
+        || (dateStr || sportFallback);
+
+      withTextTransform(ctx, W / 2, H / 2, cfg, () => {
+        ctx.save();
+        applyTextShadow(ctx, th, 10);
+        const placePx = Math.min(54, Math.max(32, Math.round(Math.min(W, H) * 0.105)));
+        const placeTxt = locName.slice(0, 24);
+        const regTxt = locRegion ? locRegion.slice(0, 32) : '';
+        setCanvasFont(ctx, fSpec, placePx, { role: 'value' });
+        const rawTw = typeof ctx.measureText === 'function' ? ctx.measureText(placeTxt).width : placeTxt.length * placePx;
+        const maxInnerW = W - pad * 2 - 20;
+        const icSz = Math.round(placePx * 0.9);
+        const icGap = Math.round(placePx * 0.28);
+        const tw = Math.min(rawTw, maxInnerW - icSz - icGap);
+        const topRowW = icSz + icGap + tw;
+        const bSpec = resolveBrandSpec(cfg);
+        const brandW = bSpec.id === 'none' ? 0 : (bSpec.color && typeof Path2D !== 'undefined' ? Math.round(200 * (17 / 42)) : 120);
+        let regTw = 0;
+        if (regTxt) {
+          setCanvasFont(ctx, fSpec, 19, { role: 'label' });
+          regTw = typeof ctx.measureText === 'function' ? ctx.measureText(regTxt).width : regTxt.length * 14;
+        }
+        const footMinW = brandW + (brandW && regTw ? 24 : 0) + regTw + 16;
+        const blockW = Math.min(W - pad * 2, Math.max(260, Math.round(topRowW + 28), Math.round(footMinW)));
+        const bx = Math.round((W - blockW) / 2);
+        const footH = 22;
+        const totalH = placePx + 12 + 12 + footH;
+        const topY = Math.round((H - totalH) / 2);
+
+        const rowStartX = W / 2 - topRowW / 2;
+        drawSportGlyph(ctx, rowStartX + icSz / 2, topY + placePx / 2, icSz, accent, track?.sport);
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = th.fg;
+        setCanvasFont(ctx, fSpec, placePx, { role: 'value' });
+        paintText(ctx, th, placeTxt, rowStartX + icSz + icGap, topY + placePx / 2 + 1, maxInnerW - icSz - icGap, 3);
+
+        const lineY = topY + placePx + 10;
+        ctx.save();
+        ctx.strokeStyle = th.fg;
+        ctx.globalAlpha = 0.85;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(bx, lineY);
+        ctx.lineTo(bx + blockW, lineY);
+        ctx.stroke();
+        ctx.restore();
+
+        const footY = lineY + 12;
+        if (bSpec.id !== 'none') {
+          drawBrandMark(ctx, bx, footY, 17, 'left', cfg, th);
+        }
+        if (regTxt) {
+          ctx.textAlign = bSpec.id === 'none' ? 'center' : 'right';
+          ctx.textBaseline = 'top';
+          ctx.fillStyle = th.fg;
+          setCanvasFont(ctx, fSpec, 19, { role: 'label' });
+          const regMaxW = bSpec.id === 'none' ? (blockW - 8) : Math.max(120, blockW - brandW - 20);
+          const regX = bSpec.id === 'none' ? (W / 2) : (bx + blockW);
+          paintText(ctx, th, regTxt, regX, footY - 1, regMaxW, 2.5);
+        }
+        ctx.restore();
+      });
     } else {
       // badge 极简角标（及未知版式兜底）
       const topH = resolveBrandSpec(cfg).id !== 'none' ? 38 : 10;
@@ -3226,6 +3587,7 @@ const Sticker = (() => {
     elevationInfo,
     edgeElevations,
     kmRangeForIndices,
+    indexAtSegKm,
     manualCalibrateElevation,
     restoreElevation,
     formatMetric,

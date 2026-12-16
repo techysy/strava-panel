@@ -33,10 +33,58 @@ const TrackMap = (() => {
     },
   };
   const maps = new Map();   // containerId → { map, layer, tile, tileKey, markers:[] }
+  const fsStack = [];
+  let escBound = false;
+
+  function isEscapeKey(e) {
+    return !!(e && (e.key === 'Escape' || e.key === 'Esc' || e.code === 'Escape'));
+  }
+
+  function hasBlockingModal() {
+    return typeof document !== 'undefined'
+      && typeof document.querySelector === 'function'
+      && !!document.querySelector('.modal-mask.show');
+  }
+
+  function onFsEsc(e) {
+    if (!isEscapeKey(e) || e.defaultPrevented) return;
+    if (hasBlockingModal()) return;
+    let active = null;
+    for (let i = fsStack.length - 1; i >= 0; i--) {
+      if (fsStack[i] && fsStack[i].fullscreen) { active = fsStack[i]; break; }
+    }
+    if (!active) {
+      for (const s of maps.values()) { if (s && s.fullscreen) { active = s; break; } }
+    }
+    if (!active) return;
+    if (typeof e.preventDefault === 'function') e.preventDefault();
+    if (typeof e.stopPropagation === 'function') e.stopPropagation();
+    toggleFullscreen(active);
+  }
+
+  function ensureEscListener() {
+    if (escBound || typeof document === 'undefined' || typeof document.addEventListener !== 'function') return;
+    escBound = true;
+    document.addEventListener('keydown', onFsEsc, true);
+  }
 
   function available() { return typeof L !== 'undefined'; }
 
   function el(idOrEl) { return typeof idOrEl === 'string' ? document.getElementById(idOrEl) : idOrEl; }
+
+  function hasMapView(map) {
+    if (!map) return false;
+    if (map._loaded === false) return false;
+    if (typeof map.getCenter === 'function') {
+      try {
+        const c = map.getCenter();
+        if (!c || !Number.isFinite(c.lat) || !Number.isFinite(c.lng)) return false;
+      } catch {
+        return false;
+      }
+    }
+    return true;
+  }
 
   function divIcon(html, cls) {
     return L.divIcon({ html, className: 'tm-icon ' + (cls || ''), iconSize: [22, 22], iconAnchor: [11, 11] });
@@ -156,6 +204,10 @@ const TrackMap = (() => {
     st.fullscreen = true;
     st.fsShell = shell;
     st.fsMapEl = fsMap;
+    const prevIdx = fsStack.indexOf(st);
+    if (prevIdx >= 0) fsStack.splice(prevIdx, 1);
+    fsStack.push(st);
+    ensureEscListener();
     // 全屏地图上的 ⛶ 也要高亮（buildFullCtl 的 syncFullBtn 查的是旧容器）
     const fsBtn = fsMap.querySelector('.tm-full button');
     if (fsBtn) fsBtn.classList.add('on');
@@ -184,6 +236,8 @@ const TrackMap = (() => {
     const orig = st.savedView;
     const cb = st.onFullscreen;
     st.fullscreen = false;
+    const stackIdx = fsStack.indexOf(st);
+    if (stackIdx >= 0) fsStack.splice(stackIdx, 1);
     // 退出时显示加载状态，给容器回迁重绘提供平滑反馈
     setLoading(orig.host, true);
     // 顺序要紧：先摘图层再拆 shell。若先移除 shell，Leaflet 仍持有已脱离 DOM 的标记，
@@ -221,17 +275,23 @@ const TrackMap = (() => {
       let redrawn = false;
       if (cb) { try { cb(false, orig.host); redrawn = true; } catch (e) { console.error('onFullscreen', e); } }
       // 场景回调缺失或抛错时兜底重绘：按 lastShow 恢复轨迹与标记，退出后不再空白
-      if (!redrawn && st.lastShow) { try { drawOn(map2, st.lastShow.tracks, { markers: st.lastShow.markers, fit: true }); } catch (e) { console.error('exitFullscreen redraw', e); } }
-      // 注意：不在此处 setView 覆盖——场景回调的 show() 已做过 fitBounds；
-      // 只有在没有任何重绘时才回落保存视图，避免「退出后地图空白/跳回错误位置」
-      if (!redrawn) map2.setView(orig.center, orig.zoom, { animate: false });
+      if (!redrawn && st.lastShow) { try { drawOn(map2, st.lastShow.tracks, { markers: st.lastShow.markers, noAutoSE: !!st.lastShow.noAutoSE, handles: st.lastShow.handles, cuts: st.lastShow.cuts, fit: true }); } catch (e) { console.error('exitFullscreen redraw', e); } }
+      // 若场景回调仅重绘图层而未初始化新地图视图（Leaflet _loaded=false），补做视野恢复避免小图灰白
+      if (!hasMapView(map2)) {
+        const allPts = [];
+        (st.lastShow?.tracks || []).forEach(tr => (tr.latlngs || []).forEach(p => {
+          if (Number.isFinite(p?.lat) && Number.isFinite(p?.lon)) allPts.push([p.lat, p.lon]);
+        }));
+        if (allPts.length) map2.fitBounds(L.latLngBounds(allPts).pad(0.12), { animate: false });
+        else if (orig.center) map2.setView(orig.center, orig.zoom, { animate: false });
+      }
       setTimeout(() => setLoading(orig.host, false), 80);
     }, 40);
   }
   // 全屏（重）绘当前轨迹：优先 fsRenderer（场景自定义），否则按 lastShow 重绘
   function rerenderFullscreen(st, opts) {
     if (st.fsRenderer) { try { st.fsRenderer(st.map, st.fsMapEl, st.fsShell?.querySelector('.tm-fs-extra'), opts); } catch (e) { console.error('fsRenderer', e); } return; }
-    if (st.lastShow) drawOn(st.map, st.lastShow.tracks, { markers: st.lastShow.markers, fit: opts?.fit !== false });
+    if (st.lastShow) drawOn(st.map, st.lastShow.tracks, { markers: st.lastShow.markers, noAutoSE: !!st.lastShow.noAutoSE, handles: st.lastShow.handles, cuts: st.lastShow.cuts, onMapClick: st.lastShow.onMapClick, fit: opts?.fit !== false });
   }
 
   function setTile(st, key, persist = true) {
@@ -307,8 +367,16 @@ const TrackMap = (() => {
     if (opts.handles) addHandles(st, opts.handles);
     // 拆切点（fit 拆分模式）：opts.cuts = { points, onMapClick, onCutDrag, onCutDrop, onCutDelete }
     if (opts.cuts) addCuts(st, opts.cuts);
+    else if (opts.onMapClick) setMapClick(st, opts.onMapClick);
     // 记录最近一次绘制参数：进入全屏 / 退出全屏兜底重绘用
-    st.lastShow = { tracks: list.map(tr => ({ latlngs: tr.latlngs, color: tr.color })), markers: opts.markers || [] };
+    st.lastShow = {
+      tracks: list.map(tr => ({ latlngs: tr.latlngs, color: tr.color, weight: tr.weight, opacity: tr.opacity })),
+      markers: opts.markers || [],
+      noAutoSE: !!opts.noAutoSE,
+      handles: opts.handles || null,
+      cuts: opts.cuts || null,
+      onMapClick: opts.onMapClick || null,
+    };
     if (!all.length) { st.map.setView([30.5, 104.0], 5); }
     else if (opts.fit !== false) st.map.fitBounds(L.latLngBounds(all).pad(0.12), { animate: false });
     st.map.invalidateSize();
@@ -320,10 +388,21 @@ const TrackMap = (() => {
       : kind === 'c' ? '<b>' + (label || '✂') + '</b>' : '<i></i>';
     const opts = { icon: divIcon(html, 'tm-' + kind + (draggable ? ' tm-crop-handle' : '')), interactive: true };
     if (draggable) { opts.draggable = true; opts.zIndexOffset = 1000; }
+    else if (kind === 'cp-pick') { opts.zIndexOffset = 900; }
     const m = L.marker([p.lat, p.lon], opts).addTo(st.map);
     if (label && kind !== 'c') m.bindTooltip(label, { direction: 'top', offset: [0, -8] });
     st.markers.push(m);
     return m;
+  }
+
+  function setMapClick(st, fn) {
+    if (st._mapClick) { try { st.map.off('click', st._mapClick); } catch (e) {} st._mapClick = null; }
+    if (typeof fn !== 'function') return;
+    st._mapClick = (e) => {
+      if (Date.now() - (st._handleDragAt || 0) < 350 || Date.now() - (st._cutDragAt || 0) < 350) return;
+      try { fn({ lat: e.latlng.lat, lon: e.latlng.lng }); } catch (x) { console.error('mapClick', x); }
+    };
+    st.map.on('click', st._mapClick);
   }
 
   // ---- 可拖拆切点（split 模式）：一组可拖拽 C1/C2… 标记 ----
@@ -368,11 +447,15 @@ const TrackMap = (() => {
     [['a', 's', h.a], ['b', 'e', h.b]].forEach(([key, kind, p]) => {
       if (!p || !Number.isFinite(p.lat)) return;
       const hm = mk(st, p, kind, null, true);   // S/E 标记 = 抓手
+      hm.on('dragstart', () => {
+        try { h.onDragStart && h.onDragStart(key); } catch (e) { console.error('handleDragStart', e); }
+      });
       hm.on('drag', () => {
         const ll = hm.getLatLng();
         try { h.onDrag && h.onDrag(key, { lat: ll.lat, lon: ll.lng }); } catch (e) { console.error('handleDrag', e); }
       });
       hm.on('dragend', () => {
+        st._handleDragAt = Date.now();
         const ll = hm.getLatLng();
         try { h.onDrop && h.onDrop(key, { lat: ll.lat, lon: ll.lng }); } catch (e) { console.error('handleDrop', e); }
       });
@@ -420,6 +503,7 @@ const TrackMap = (() => {
     (st.cutMarkers || []).forEach(m => m.remove());
     st.cutMarkers = [];
     if (st._cutClick) { try { st.map.off('click', st._cutClick); } catch (e) {} st._cutClick = null; }
+    if (st._mapClick) { try { st.map.off('click', st._mapClick); } catch (e) {} st._mapClick = null; }
   }
 
   function clear(idOrEl) {
@@ -448,6 +532,7 @@ const TrackMap = (() => {
     if (all.length && opts.fit !== false) map.fitBounds(L.latLngBounds(all).pad(0.12), { animate: false });
     if (opts.handles) addHandles(st, opts.handles);
     if (opts.cuts) addCuts(st, opts.cuts);
+    else if (opts.onMapClick) setMapClick(st, opts.onMapClick);
     map.invalidateSize();
     return made;
   }
@@ -460,9 +545,23 @@ const TrackMap = (() => {
   function redrawTracks(st, tracks, opts = {}) {
     if (!st || !st.map) return;
     clearLayers(st);
-    paintTracks(st, normTracks(tracks), opts);
+    const list = normTracks(tracks);
+    const { all } = paintTracks(st, list, opts);
     if (opts.handles) addHandles(st, opts.handles);
     if (opts.cuts) addCuts(st, opts.cuts);
+    else if (opts.onMapClick) setMapClick(st, opts.onMapClick);
+    if (!hasMapView(st.map)) {
+      if (all.length) st.map.fitBounds(L.latLngBounds(all).pad(0.12), { animate: false });
+      else st.map.setView([30.5, 104.0], 5, { animate: false });
+    }
+    st.lastShow = {
+      tracks: list.map(tr => ({ latlngs: tr.latlngs, color: tr.color, weight: tr.weight, opacity: tr.opacity })),
+      markers: opts.markers || [],
+      noAutoSE: !!opts.noAutoSE,
+      handles: opts.handles || null,
+      cuts: opts.cuts || null,
+      onMapClick: opts.onMapClick || null,
+    };
     st.map.invalidateSize();
   }
 

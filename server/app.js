@@ -2001,7 +2001,7 @@ async function handleGet(req, res, rawPath, qs) {
         if (tok) {
           try {
             streams = await apiGet(tok, `/activities/${id}/streams`, {
-              keys: 'latlng,altitude,time,distance,velocity_smooth,watts,heartrate,cadence',
+              keys: 'latlng,altitude,time,distance,velocity_smooth,watts,heartrate,cadence,temp',
               key_by_type: 'true',
             });
             streamSource = 'strava';
@@ -2017,6 +2017,182 @@ async function handleGet(req, res, rawPath, qs) {
       sendJson(res, { activity: act, streams, streamSource, dbStats });
     } catch (e) {
       sendJson(res, { error: String(e.message || e) }, 500);
+    }
+    return;
+  }
+  if (rawPath === '/api/sticker/reverse-geocode') {
+    if (!requireApiToken(req, res, qs, rawPath)) return;
+    const lat = Number(qs.lat);
+    const lon = Number(qs.lon);
+    if (!Number.isFinite(lat) || !Number.isFinite(lon) || lat < -90 || lat > 90 || lon < -180 || lon > 180) {
+      sendJson(res, { error: '无效经纬度' }, 400);
+      return;
+    }
+    const lang = qs.lang === 'en' ? 'en' : 'zh-CN,zh';
+    const key = `${lat.toFixed(4)},${lon.toFixed(4)},${lang}`;
+    globalThis.__stkRevGeoCache = globalThis.__stkRevGeoCache || new Map();
+    const cache = globalThis.__stkRevGeoCache;
+    if (cache.has(key)) {
+      sendJson(res, cache.get(key));
+      return;
+    }
+    const cleanGeo = (v) => String(v == null ? '' : v).trim();
+    const buildGeoOut = (fields) => {
+      const country = cleanGeo(fields.country);
+      const rawProvince = cleanGeo(fields.province);
+      const city = cleanGeo(fields.city || fields.place);
+      const province = (rawProvince && rawProvince !== city) ? rawProvince : '';
+      const district = cleanGeo(fields.district);
+      const street = cleanGeo(fields.street);
+      const place = cleanGeo(fields.place) || city || district || province || rawProvince;
+      const region = cleanGeo(fields.region) || country || rawProvince || province;
+      const area = (country && province)
+        ? `${country} · ${province}`
+        : (country || province || region);
+      const streetOrDistrict = street
+        || (district && district !== city ? district : '')
+        || district
+        || city
+        || place;
+      return {
+        ok: !!place,
+        place,
+        region,
+        country,
+        province,
+        city: city || place,
+        district,
+        street,
+        area,
+        streetOrDistrict,
+      };
+    };
+    try {
+      let geo = null;
+      try {
+        const pLang = qs.lang === 'en' ? '&lang=en' : '';
+        const u0 = `https://photon.komoot.io/reverse?lon=${encodeURIComponent(lon.toFixed(5))}&lat=${encodeURIComponent(lat.toFixed(5))}&radius=35${pLang}`;
+        const r0 = await fetch(u0, {
+          headers: { 'User-Agent': 'strava-panel-sticker/1.0', 'Accept': 'application/json' },
+          signal: AbortSignal.timeout(4500),
+        });
+        if (r0.ok) {
+          const j0 = await r0.json();
+          const p = j0?.features?.[0]?.properties || {};
+          const rawCity = cleanGeo(p.city);
+          const rawState = cleanGeo(p.state);
+          const muni = !!(rawState && /市$/.test(rawState) && /区$/.test(rawCity));
+          const pType = cleanGeo(p.type);
+          const pKey = cleanGeo(p.osm_key);
+          const pName = cleanGeo(p.name);
+          const city = (muni ? rawState : rawCity)
+            || cleanGeo(p.county)
+            || cleanGeo(p.district)
+            || rawState
+            || (['city', 'town', 'village'].includes(pType) ? pName : '');
+          const subByType = ['district', 'locality', 'suburb', 'town', 'village', 'hamlet'].includes(pType) && pName !== city ? pName : '';
+          const district = (muni ? rawCity : '')
+            || cleanGeo(p.district)
+            || cleanGeo(p.locality)
+            || subByType
+            || cleanGeo(p.county);
+          const isRoad = pType === 'street' || pKey === 'highway' || pKey === 'route';
+          const street = cleanGeo(p.street) || (isRoad ? pName : '');
+          const place = city || district || rawState || pName;
+          const region = cleanGeo(p.country) || rawState;
+          if (place) {
+            geo = buildGeoOut({
+              country: cleanGeo(p.country),
+              province: muni ? '' : rawState,
+              city,
+              district,
+              street,
+              place,
+              region,
+            });
+          }
+        }
+      } catch {}
+      if (!geo) {
+        try {
+          const u = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(lat.toFixed(5))}&lon=${encodeURIComponent(lon.toFixed(5))}&zoom=16&accept-language=${encodeURIComponent(lang)}`;
+          const r = await fetch(u, {
+            headers: { 'User-Agent': 'strava-panel-sticker/1.0', 'Accept': 'application/json' },
+            signal: AbortSignal.timeout(3500),
+          });
+          if (r.ok) {
+            const j = await r.json();
+            const a = j?.address || {};
+            const rawCity = cleanGeo(a.city || a.municipality);
+            const rawState = cleanGeo(a.state || a.province || a.region);
+            const town = cleanGeo(a.town);
+            const county = cleanGeo(a.county);
+            const village = cleanGeo(a.village);
+            const suburb = cleanGeo(a.suburb);
+            const cityDistrict = cleanGeo(a.city_district);
+            const stateDistrict = cleanGeo(a.state_district);
+            const city = rawCity || town || county || stateDistrict || rawState || village || cleanGeo(j?.name);
+            const district = suburb || cityDistrict || cleanGeo(a.district) || cleanGeo(a.quarter) || cleanGeo(a.neighbourhood)
+              || (town && town !== city ? town : '')
+              || (village && village !== city ? village : '')
+              || (county && county !== city ? county : '');
+            const street = cleanGeo(a.road || a.pedestrian || a.cycleway || a.path || a.footway || a.street || a.residential);
+            const place = rawCity || town || county || village || suburb || cityDistrict || stateDistrict || rawState || cleanGeo(j?.name);
+            const region = cleanGeo(a.country) || rawState;
+            if (place) {
+              geo = buildGeoOut({
+                country: cleanGeo(a.country),
+                province: rawState,
+                city,
+                district,
+                street,
+                place,
+                region,
+              });
+            }
+          }
+        } catch {}
+      }
+      if (!geo) {
+        try {
+          const bLang = qs.lang === 'en' ? 'en' : 'zh';
+          const u2 = `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${encodeURIComponent(lat.toFixed(5))}&longitude=${encodeURIComponent(lon.toFixed(5))}&localityLanguage=${bLang}`;
+          const r2 = await fetch(u2, { signal: AbortSignal.timeout(3500) });
+          if (r2.ok) {
+            const j2 = await r2.json();
+            const country = cleanGeo(j2.countryName);
+            const rawState = cleanGeo(j2.principalSubdivision);
+            const bCity = cleanGeo(j2.city);
+            const bLoc = cleanGeo(j2.locality);
+            const city = bCity || bLoc || rawState;
+            const admins = Array.isArray(j2.localityInfo?.administrative) ? j2.localityInfo.administrative : [];
+            const subAdmin = admins
+              .filter(it => it && Number(it.adminLevel) >= 6 && cleanGeo(it.name) && cleanGeo(it.name) !== city && cleanGeo(it.name) !== rawState && cleanGeo(it.name) !== country)
+              .sort((a, b) => Number(b.adminLevel || 0) - Number(a.adminLevel || 0))[0];
+            const district = (bLoc && bLoc !== city ? bLoc : '') || cleanGeo(subAdmin?.name);
+            const place = bCity || bLoc || rawState;
+            if (place) {
+              geo = buildGeoOut({
+                country,
+                province: rawState,
+                city,
+                district,
+                street: '',
+                place,
+                region: country || rawState,
+              });
+            }
+          }
+        } catch {}
+      }
+      const out = geo || buildGeoOut({});
+      if (out.place) {
+        if (cache.size >= 200) cache.delete(cache.keys().next().value);
+        cache.set(key, out);
+      }
+      sendJson(res, out);
+    } catch (e) {
+      sendJson(res, { ok: false, place: '', region: '', country: '', province: '', city: '', district: '', street: '', area: '', streetOrDistrict: '', error: String(e.message || e) });
     }
     return;
   }

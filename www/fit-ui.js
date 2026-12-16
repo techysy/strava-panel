@@ -17,6 +17,10 @@ const FitUI = (() => {
   const fmtTime = u => u ? new Date(u * 1000).toLocaleString() : '-';
   const cropBytesRev = new WeakSet();   // 已应用过裁剪的文件（避免文件名反复叠加 -crop）
   let selectedFid = 0;   // 当前选中的目标文件 ID（单文件操作：删除字段/拆分/转GPX/裁剪）
+  const UNDO_LIMIT = 50;
+  const undoStack = [];
+  let _dragUndoSnap = null;
+  let _keyBound = false;
   const getSelectedFile = () => {
     return fitFiles.find(f => f.id === selectedFid) || fitFiles[0] || null;
   };
@@ -39,9 +43,74 @@ const FitUI = (() => {
       <div class="fa-s" data-i18n="fit_addSub">${escapeHtml(t('fit_addSub'))}</div>
     </div>`;
   }
+  function notifyStickerStagedChanged() {
+    if (typeof StickerUI !== 'undefined' && typeof StickerUI.refreshStagedBadge === 'function') {
+      StickerUI.refreshStagedBadge();
+    }
+  }
+
+  function effectiveCropRange(f) {
+    if (!f) return null;
+    if (cropMode && crop && crop.fid === f.id && crop.pts && crop.pts.length) {
+      const full = crop.i0 === 0 && crop.i1 === crop.pts[crop.pts.length - 1].idx;
+      return full ? null : { i0: crop.i0, i1: crop.i1 };
+    }
+    return cropDraft.get(f.id) || null;
+  }
+
+  function listOpenedFiles() {
+    const sf = getSelectedFile();
+    return fitFiles.map((f, idx) => {
+      const range = effectiveCropRange(f);
+      return {
+        id: f.id,
+        idx,
+        name: f.name,
+        sum: f.sum,
+        isSelected: !!(sf && sf.id === f.id),
+        hasCropDraft: !!range,
+        cropRange: range ? { ...range } : null,
+      };
+    });
+  }
+
+  function getStickerPayload(fid, useCrop = true) {
+    const f = fitFiles.find(x => x.id === fid);
+    if (!f) return null;
+    const range = useCrop ? effectiveCropRange(f) : null;
+    if (range) {
+      const stem = cropBytesRev.has(f) ? baseName(f.name) : baseName(f.name) + '-crop';
+      const bytes = FIT.cropRange(f.bytes, range.i0, range.i1 + 1);
+      return { id: f.id, name: stem + '.fit', bytes, cropped: true };
+    }
+    return { id: f.id, name: f.name, bytes: new Uint8Array(f.bytes), cropped: false };
+  }
+
+  function sendToSticker(idx, useCrop = true) {
+    const f = (typeof idx === 'number' && fitFiles[idx]) ? fitFiles[idx] : getSelectedFile();
+    if (!f) return false;
+    if (typeof StickerUI === 'undefined' || typeof StickerUI.importBuffer !== 'function') return false;
+    try {
+      const payload = getStickerPayload(f.id, useCrop);
+      if (!payload) return false;
+      const ok = StickerUI.importBuffer(payload.name, payload.bytes, {
+        source: 'fit-staged',
+        fid: f.id,
+        cropped: payload.cropped,
+      });
+      if (!ok) return false;
+      if (typeof switchNav === 'function') switchNav('sticker');
+      toast(t('fit_sentToSticker', { name: payload.name }), true);
+      return true;
+    } catch (e) {
+      toast(t('fit_fail') + ' ' + e.message, false);
+      return false;
+    }
+  }
+
   function renderList() {
     const box = $('fitFileList');
-    if (!box) return;
+    if (!box) { notifyStickerStagedChanged(); return; }
     const sel = getSelectedFile();
     const fileCards = fitFiles.map((f, i) => {
       const s = f.sum;
@@ -71,6 +140,9 @@ const FitUI = (() => {
           <div class="ff-tags">${cropTag}${tags.join('')}${s.crcOk ? '' : '<b class="t-bad">' + escapeHtml(t('fit_tagCrcBad')) + '</b>'}</div>
         </div>
         <div class="ff-time">${fmtTime(s.startUnix)}</div>
+        <button class="ff-stk" onclick="FitUI.sendToSticker(${i}); event.stopPropagation();" title="${escapeHtml(t('fit_toSticker'))}">
+          <svg class="ic" aria-hidden="true"><use href="#i-image"/></svg>
+        </button>
         <button class="ff-dl" onclick="FitUI.downloadFile(${i}); event.stopPropagation();" title="${escapeHtml(t('fit_download'))}">
           <svg class="ic" aria-hidden="true"><use href="#i-download"/></svg>
         </button>
@@ -78,6 +150,7 @@ const FitUI = (() => {
       </div>`;
     }).join('');
     box.innerHTML = addCardHtml() + fileCards;
+    notifyStickerStagedChanged();
   }
 
   // 打开文件选择器（供「添加」卡片点击调用）
@@ -97,6 +170,7 @@ const FitUI = (() => {
   async function addFiles(fileList) {
     const list = Array.from(fileList || []);
     if (!list.length) return;
+    let addedCount = 0;
     for (const file of list) {
       if (!/\.fit$/i.test(file.name)) { toast(t('fit_onlyFit') + ': ' + file.name, false); continue; }
       const buf = new Uint8Array(await file.arrayBuffer());
@@ -106,9 +180,11 @@ const FitUI = (() => {
       if (!sum.points) { toast(t('fit_noPoints') + ': ' + file.name, false); continue; }
       if (!sum.crcOk) { toast(t('fit_crcBad') + ': ' + file.name, false); }
       fitFiles.push({ id: ++seq, name: file.name, bytes: buf, sum });
+      addedCount++;
     }
     if (!selectedFid && fitFiles.length) selectedFid = fitFiles[0].id;
     crop = null; cropDraft.clear();   // 文件集合变化，裁剪状态失效
+    if (addedCount > 0) clearUndo();
     renderList();
     renderPanel();
   }
@@ -126,6 +202,7 @@ const FitUI = (() => {
       cropDraft.delete(gone.id);
       if (lastProfileRange && lastProfileRange.fid === gone.id) lastProfileRange = null;
       if (selectedFid === gone.id) selectedFid = fitFiles[0] ? fitFiles[0].id : 0;
+      clearUndo();
     }
     if (crop && crop.fid === gone?.id) crop = null;
     if (!fitFiles.length) {
@@ -155,6 +232,7 @@ const FitUI = (() => {
     splitMode = false;
     cropHandles = null;
     fsProfileChannels = [];
+    clearUndo();
     const st = typeof TrackMap !== 'undefined' ? TrackMap.state('fitMap') : null;
     if (st && st.fullscreen) {
       try { TrackMap.toggleFullscreen(st); } catch (e) {}
@@ -198,6 +276,7 @@ const FitUI = (() => {
         const a = pushDerived(baseName(f.name) + '-stripped.fit', r.bytes);
         if (!a) { toast(t('fit_parseFail'), false); return; }
         selectedFid = a.id;
+        clearUndo();
         renderList(); renderPanel();
         toast(t('fit_doneStrip', { n: r.count }), true);
         return;
@@ -333,6 +412,7 @@ const FitUI = (() => {
         const a = pushDerived(outName, r.bytes);
         if (!a) { toast(t('fit_parseFail'), false); return; }
         selectedFid = a.id;
+        clearUndo();
         renderList(); renderPanel();
         const st = typeof TrackMap !== 'undefined' ? TrackMap.state('fitMap') : null;
         if (st && st.fullscreen) TrackMap.rerenderFullscreen(st, { fit: false });
@@ -389,6 +469,7 @@ const FitUI = (() => {
         const a = pushDerived(outName, r.bytes);
         if (!a) { toast(t('fit_parseFail'), false); return; }
         selectedFid = a.id;
+        clearUndo();
         renderList(); renderPanel();
         const st = typeof TrackMap !== 'undefined' ? TrackMap.state('fitMap') : null;
         if (st && st.fullscreen) TrackMap.rerenderFullscreen(st, { fit: false });
@@ -423,6 +504,7 @@ const FitUI = (() => {
         const a = pushDerived(outName, r.bytes);
         if (!a) { toast(t('fit_parseFail'), false); return false; }
         selectedFid = a.id;
+        clearUndo();
         renderList(); renderPanel();
         const st = typeof TrackMap !== 'undefined' ? TrackMap.state('fitMap') : null;
         if (st && st.fullscreen) TrackMap.rerenderFullscreen(st, { fit: false });
@@ -487,6 +569,7 @@ const FitUI = (() => {
         const a = pushDerived(baseName(f.name) + '-wgs84.fit', r.bytes);
         if (!a) { toast(t('fit_parseFail'), false); return; }
         selectedFid = a.id;
+        clearUndo();
         renderList(); renderPanel();
       } else {
         download(new Blob([r.bytes], { type: 'application/octet-stream' }), baseName(f.name) + '-wgs84.fit');
@@ -521,6 +604,7 @@ const FitUI = (() => {
         const a = pushDerived(name, bytes);
         if (!a) { toast(t('fit_parseFail'), false); return; }
         selectedFid = a.id;
+        clearUndo();
         renderList(); renderPanel();
       };
       if (mode === 'list') applyIt(r.bytes, baseName(f.name) + '-sens.fit');
@@ -560,11 +644,13 @@ const FitUI = (() => {
     try {
       const files = FIT.split(f.bytes, opt);
       if (mode === 'list') {
+        const snap = captureUndoState();
         const added = [];
         files.forEach((b, i) => { const a = pushDerived(baseName(f.name) + `-part${i + 1}.fit`, b); if (a) added.push(a); });
         if (!added.length) { toast(t('fit_parseFail'), false); return; }
+        pushUndoSnap(snap);
         selectedFid = added[added.length - 1].id;
-        renderList(); renderPanel();
+        renderList(); renderPanel(); renderFsSide(); syncUndoBtn();
         toast(t('fit_splitInList', { n: added.length }), true);
         return;
       }
@@ -589,6 +675,7 @@ const FitUI = (() => {
         const added = pushDerived('combined.fit', r.bytes);
         if (!added) { toast(t('fit_parseFail'), false); return; }
         selectedFid = added.id;
+        clearUndo();
         renderList(); renderPanel();
         toast(t('fit_combineInList', { name: added.name }) + dupNote, true);
       } else {
@@ -635,7 +722,7 @@ const FitUI = (() => {
     return tracks;
   }
 
-  function renderMap(bytesList) {
+  function renderMap(bytesList, fit) {
     const wrap = $('fitMapWrap');
     if (!wrap) return;
     if (!fitFiles.length && !bytesList) {
@@ -644,7 +731,7 @@ const FitUI = (() => {
       syncCropBtn();
       return;
     }
-    if (cropMode) { renderCropMap(); syncCropBtn(); return; }   // 非裁剪产物变化时也走裁剪渲染
+    if (cropMode) { renderCropMap(fit); syncCropBtn(); return; }   // 非裁剪产物变化时也走裁剪渲染
     syncCropBtn();
     const src = bytesList || fitFiles.map(f => f.bytes);
     const tracks = buildMapTracks(src);
@@ -654,7 +741,7 @@ const FitUI = (() => {
       return;
     }
     wrap.style.display = '';
-    TrackMap.show('fitMap', tracks);
+    TrackMap.show('fitMap', tracks, fit === undefined ? undefined : { fit });
     const st = TrackMap.state('fitMap');
     if (st) registerFs(st);   // 地图实例此刻才存在 → 注册全屏回调
   }
@@ -1179,6 +1266,7 @@ const FitUI = (() => {
   const fileByFid = () => (crop ? fitFiles.find(f => f.id === crop.fid) : null);
   const cropCuts = () => (crop && crop.cuts ? crop.cuts.filter(c => c > crop.i0 && c < crop.i1).sort((a, b) => a - b) : []);
   function openSessionFor(f) {
+    _dragUndoSnap = null;
     try {
       const pts = FIT.trackPointsIndexed(f.bytes);
       if (pts.length < 2) return false;
@@ -1332,32 +1420,43 @@ const FitUI = (() => {
   }
   async function exitCrop() {
     // 退出裁剪也先拦截未应用草稿（与退出全屏同一提示）
+    let appliedAll = false;
     if (cropMode) {
       saveDraft();
       if (cropDraft.size) {
         const v = await appConfirm3(t('fit_cropExitTitle'), t('fit_cropExitBody', { n: cropDraft.size }),
           t('fit_cropExitOk'), t('fit_cropExitKeep'), t('modal_cancel'));
         if (v === false) return;
-        if (v === 'ok') cropApplyAll();
+        if (v === 'ok') { cropApplyAll(); appliedAll = true; }
       }
       lastCropFid = crop ? crop.fid : lastCropFid;
     }
+    if (!appliedAll && splitMode && crop && crop.cuts && crop.cuts.length) {
+      pushUndo();
+    }
+    _dragUndoSnap = null;
     cropMode = false;
     splitMode = false;
     cropHandles = null;
     if (crop) crop.cuts = [];
+    const st = (typeof TrackMap !== 'undefined') ? TrackMap.state('fitMap') : null;
     renderList();
     renderPanel();
+    if (st && st.fullscreen && !cropMode) {
+      TrackMap.rerenderFullscreen(st, { fit: false });
+    }
     renderCropBar();
     renderFsSide();
+    syncCropBtn();
+    syncUndoBtn();
   }
   // 两个入口互切：拆分态点「地图裁剪」→ 回纯裁剪；裁剪态点「地图拆分」→ 叠加切点
   async function toggleCrop() {
     if (splitMode) { openEditor(false); syncCropBtn(); return; }
     if (cropMode) await exitCrop(); else enterCrop(); syncCropBtn();
   }
-  function toggleSplit() {
-    if (splitMode) { exitCrop(); syncCropBtn(); return; }
+  async function toggleSplit() {
+    if (splitMode) { await exitCrop(); syncCropBtn(); return; }
     if (cropMode) { openEditor(true); syncCropBtn(); return; }
     enterSplit(); syncCropBtn();
   }
@@ -1383,11 +1482,29 @@ const FitUI = (() => {
       bar = document.createElement('div');
       bar.id = 'fitCropBar';
       bar.className = 'fit-cropbar';
-      $('fitMapWrap').insertAdjacentElement('afterend', bar);
+      const wrap = $('fitMapWrap');
+      if (wrap && typeof wrap.insertAdjacentElement === 'function') wrap.insertAdjacentElement('afterend', bar);
     }
-    if (!cropMode || !crop || !fitFiles.length) { bar.style.display = 'none'; return; }
+    const st = (typeof TrackMap !== 'undefined') ? TrackMap.state('fitMap') : null;
+    const head = st && st.fullscreen && st.fsShell && typeof st.fsShell.querySelector === 'function'
+      ? st.fsShell.querySelector('.tm-fs-head') : null;
+    if (st && st.fullscreen && head) {
+      if (cropMode && crop && fitFiles.length) {
+        if (bar.parentElement !== head) head.appendChild(bar);
+        head.style.display = 'flex';
+      } else {
+        head.style.display = 'none';
+      }
+    } else {
+      const wrap = $('fitMapWrap');
+      if (wrap && wrap.parentElement && bar.parentElement !== wrap.parentElement && typeof wrap.insertAdjacentElement === 'function') {
+        wrap.insertAdjacentElement('afterend', bar);
+      }
+    }
+    if (!cropMode || !crop || !fitFiles.length) { bar.style.display = 'none'; syncUndoBtn(); return; }
     bar.style.display = '';
     updateCropBarText();
+    syncUndoBtn();
   }
   // 只刷新区间/里程/计数（拖拽中用），不重建按钮
   function updateCropBarText() {
@@ -1406,6 +1523,8 @@ const FitUI = (() => {
     if (segs) segs.textContent = t('fit_splitSegs', { n: cropCuts().length + 1 });
     const cutBtn = bar.querySelector('.fc-cutcount');
     if (cutBtn) cutBtn.textContent = cropCuts().length;
+    const fcUndo = bar.querySelector('.fc-undo');
+    if (fcUndo) { fcUndo.disabled = !undoStack.length; fcUndo.title = t('fit_undoHint'); }
     refreshUploadTarget();   // 拖出新草稿后同步上传卡的「应用裁剪区间」可见性（签名去重，开销低）
   }
   function cropKm(i0, i1) {
@@ -1420,10 +1539,13 @@ const FitUI = (() => {
     bar.style.display = '';
     const range = '<span class="fc-range">' + escapeHtml(t('fit_cropRange', { a: crop.i0 + 1, b: crop.i1 + 1, n: pts[pts.length-1].idx + 1 })) + '</span>'
       + '<span class="fc-meta">' + cropKm(crop.i0, crop.i1).toFixed(1) + ' km</span>';
+    const undoDis = undoStack.length ? '' : 'disabled ';
+    const undoBtn = '<button type="button" class="btn fc-undo" ' + undoDis + 'onclick="FitUI.undo()" title="' + escapeHtml(t('fit_undoHint')) + '" style="padding:4px 10px">' + escapeHtml(t('fit_undo')) + '</button>';
     if (splitMode) {
       bar.innerHTML = '<span class="fc-t">' + escapeHtml(t('fit_splitVizTitle')) + '</span>' + range
         + '<span class="fc-segs" style="font-weight:700;color:var(--viz)">' + escapeHtml(t('fit_splitSegs', { n: cropCuts().length + 1 })) + '</span>'
         + '<button class="btn" onclick="FitUI.splitSuggest()" style="padding:4px 10px">' + escapeHtml(t('fit_splitSuggest')) + '</button>'
+        + undoBtn
         + '<button class="btn" onclick="FitUI.splitClearCuts()" style="padding:4px 10px">' + escapeHtml(t('fit_cropReset')) + ' <b class="fc-cutcount">' + cropCuts().length + '</b></button>'
         + '<button class="btn" onclick="FitUI.splitGo()" style="padding:4px 10px">' + escapeHtml(t('fit_splitGoDl')) + '</button>'
         + '<button class="btn" onclick="FitUI.splitGo(\'list\')" style="padding:4px 10px">' + escapeHtml(t('fit_splitGoList')) + '</button>'
@@ -1434,6 +1556,7 @@ const FitUI = (() => {
       + '<button class="btn fc-apply-all" ' + (n ? '' : 'disabled ') + 'onclick="FitUI.cropApplyAll()" style="padding:4px 12px">' + escapeHtml(t('fit_cropApplyAll')) + ' <b class="fc-n">' + n + '</b></button>'
       + '<button class="btn" onclick="FitUI.cropApply()" style="padding:4px 10px">' + escapeHtml(t('fit_cropApplyOne')) + '</button>'
       + '<button class="btn" onclick="FitUI.cropDownload()" style="padding:4px 10px">' + escapeHtml(t('fit_cropDl')) + '</button>'
+      + undoBtn
       + '<button class="btn" onclick="FitUI.cropReset()" style="padding:4px 10px">' + escapeHtml(t('fit_cropReset')) + '</button>'
       + '<button class="btn" onclick="FitUI.toggleCrop()" style="padding:4px 10px">' + escapeHtml(t('fit_cropDone')) + '</button>';
   }
@@ -1501,16 +1624,27 @@ const FitUI = (() => {
       else crop.i1 = Math.max(idx, crop.i0 + 1);
       return true;
     };
+    const ensureDragSnap = () => {
+      if (!_dragUndoSnap) _dragUndoSnap = captureUndoState();
+    };
     return {
       a: nearestPt(pts, crop.i0), b: nearestPt(pts, crop.i1),
-      onDrag: (kind, ll) => { if (apply(kind, ll)) updateCropBarText(); },
+      onDragStart: () => { ensureDragSnap(); },
+      onDrag: (kind, ll) => { ensureDragSnap(); if (apply(kind, ll)) updateCropBarText(); },
       // 松手：区间落草稿 → 重画折线并重建端点（a/b 本身就是吸附后的最近轨迹点）。
       // 拖拽已结束，重建不打断下一次拖拽；不传 handles 会让 clearLayers 把端点删掉不补（S/E 消失的根因）。
       onDrop: (kind, ll) => {
+        ensureDragSnap();
+        const pre = _dragUndoSnap;
+        _dragUndoSnap = null;
         apply(kind, ll);
         saveDraft();
+        if (pre && pre.crop && (pre.crop.i0 !== crop.i0 || pre.crop.i1 !== crop.i1)) {
+          pushUndoSnap(pre);
+        }
         updateCropBarText();
         renderFsSide();
+        syncUndoBtn();
         const st = TrackMap.state('fitMap');
         if (!st) return;
         TrackMap.redrawTracks(st, cropTracks(), { fit: false, noAutoSE: true, handles: cropHandlesOpts(), cuts: cropCutsOpts() });
@@ -1524,14 +1658,22 @@ const FitUI = (() => {
     if (!splitMode || !crop) return null;
     const pts = crop.pts;
     const clamp = (idx) => Math.max(crop.i0 + 1, Math.min(crop.i1 - 1, idx));
+    const sameArr = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
     const commit = (cuts) => {
-      crop.cuts = [...new Set(cuts.filter(c => c > crop.i0 && c < crop.i1))].sort((a, b) => a - b);
+      const prevCuts = Array.isArray(crop.cuts) ? [...crop.cuts] : [];
+      const nextCuts = [...new Set(cuts.filter(c => c > crop.i0 && c < crop.i1))].sort((a, b) => a - b);
+      if (!sameArr(prevCuts, nextCuts)) {
+        pushUndo();
+        crop.cuts = nextCuts;
+      }
       const st = TrackMap.state('fitMap');
-      if (!st) return;
-      // 重绘切点与分段着色，视图不动（不 fit）
-      if (st.fullscreen) TrackMap.rerenderFullscreen(st, { fit: false });
-      else TrackMap.redrawTracks(st, cropTracks(), { fit: false, noAutoSE: true, handles: cropHandlesOpts(), cuts: cropCutsOpts() });
+      if (st) {
+        // 重绘切点与分段着色，视图不动（不 fit）
+        if (st.fullscreen) TrackMap.rerenderFullscreen(st, { fit: false });
+        else TrackMap.redrawTracks(st, cropTracks(), { fit: false, noAutoSE: true, handles: cropHandlesOpts(), cuts: cropCutsOpts() });
+      }
       updateCropBarText();
+      syncUndoBtn();
     };
     return {
       points: cropCuts().map((idx, i) => {
@@ -1551,8 +1693,9 @@ const FitUI = (() => {
         const old = Number(String(id).slice(1));
         const at = crop.cuts.indexOf(old);
         if (at < 0) return;
-        if (idx != null) crop.cuts[at] = clamp(idx);
-        commit(crop.cuts);
+        const next = [...crop.cuts];
+        if (idx != null) next[at] = clamp(idx);
+        commit(next);
       },
       onCutDelete: (id) => {
         const old = Number(String(id).slice(1));
@@ -1569,14 +1712,21 @@ const FitUI = (() => {
     try { cuts = FIT.gapIndices(f.bytes, gs); } catch (e) { toast(t('fit_fail') + ' ' + e.message, false); return; }
     cuts = cuts.filter(c => c > crop.i0 && c < crop.i1);
     if (!cuts.length) { toast(t('fit_splitSuggestNone', { s: gs }), false); return; }
-    crop.cuts = [...new Set([...(crop.cuts || []), ...cuts])].sort((a, b) => a - b);
+    const prevCuts = Array.isArray(crop.cuts) ? [...crop.cuts] : [];
+    const nextCuts = [...new Set([...prevCuts, ...cuts])].sort((a, b) => a - b);
+    if (nextCuts.length === prevCuts.length && nextCuts.every((v, i) => v === prevCuts[i])) return;
+    pushUndo();
+    crop.cuts = nextCuts;
     redrawEditorMap();
     updateCropBarText();
+    syncUndoBtn();
   }
   function splitClearCuts() {
     if (!splitMode || !crop) return;
+    if (!cropCuts().length) return;
+    pushUndo();
     crop.cuts = [];
-    redrawEditorMap(); updateCropBarText();
+    redrawEditorMap(); updateCropBarText(); syncUndoBtn();
   }
   // 拆分执行：mode 省略=下载全部；'list'=产物入列表并选中最后一个
   function splitGo(mode) {
@@ -1588,11 +1738,13 @@ const FitUI = (() => {
       const r = FIT.splitAt(f.bytes, { i0: crop.i0, i1: crop.i1, cuts });
       const stem = baseName(f.name);
       if (mode === 'list') {
+        const snap = captureUndoState();
         const added = [];
         r.files.forEach((b, i) => { const a = pushDerived(`${stem}-part${i + 1}.fit`, b); if (a) added.push(a); });
         if (!added.length) { toast(t('fit_parseFail'), false); return; }
+        pushUndoSnap(snap);
         selectedFid = added[added.length - 1].id;
-        renderList(); renderPanel();
+        renderList(); renderPanel(); renderFsSide(); syncUndoBtn();
         toast(t('fit_splitInList', { n: added.length }), true);
         return;
       }
@@ -1646,31 +1798,43 @@ const FitUI = (() => {
   }
   // 应用到列表：裁剪结果原地替换文件字节，多文件「各自裁完 → 直接合并」不出页面
   function cropApply() {
+    const snap = captureUndoState();
     saveDraft();
     const f = fileByFid();
     if (!f) return;
     const r = buildCrop(f);
     if (!r) { toast(t('fit_cropNoop'), false); return; }   // 全区间：没有草稿可言
+    pushUndoSnap(snap);
     applyFileBytes(r);
-    renderList(); renderPanel(); renderCropMap(); renderCropBar(); renderFsSide();
+    renderList(); renderPanel(); renderCropMap(); renderCropBar(); renderFsSide(); syncUndoBtn();
     toast(t('fit_cropApplied', { n: f.sum.points }), true);
   }
   // 全局应用：所有草稿（含当前会话）一次落到列表，退出裁剪态回到普通多轨迹渲染
   function cropApplyAll() {
+    const snap = captureUndoState();
     saveDraft();
     if (!cropDraft.size) { toast(t('fit_cropNoop'), false); return; }
     let n = 0;
+    const applied = [];
     for (const [fid] of [...cropDraft]) {
       const f = fitFiles.find(x => x.id === fid);
       if (!f) { cropDraft.delete(fid); continue; }
       const r = buildCrop(f);
-      if (r) { applyFileBytes(r); n++; }
+      if (r) { applied.push(r); n++; }
     }
+    if (!n) { toast(t('fit_cropNoop'), false); return; }
+    pushUndoSnap(snap);
+    for (const r of applied) applyFileBytes(r);
     cropDraft.clear();
     crop = null;
     cropMode = false; cropHandles = null; splitMode = false;
+    const st = (typeof TrackMap !== 'undefined') ? TrackMap.state('fitMap') : null;
     // 顺序要紧：先清裁剪态再重绘，renderPanel→renderMap 才会走普通多轨迹渲染
-    renderList(); renderPanel(); renderCropBar(); renderFsSide(); syncCropBtn();
+    renderList(); renderPanel();
+    if (st && st.fullscreen && !cropMode) {
+      TrackMap.rerenderFullscreen(st, { fit: false });
+    }
+    renderCropBar(); renderFsSide(); syncCropBtn(); syncUndoBtn();
     toast(t('fit_cropAppliedAll', { n }), true);
   }
   // 字节替换 + 元数据刷新（单个文件）
@@ -1684,10 +1848,152 @@ const FitUI = (() => {
     if (crop && crop.fid === f.id) openSessionFor(f);   // 新字节重建会话（回全区间）
   }
   function cropReset() {
-    if (!crop) return;
-    crop.i0 = 0; crop.i1 = crop.pts[crop.pts.length - 1].idx;
+    if (!crop || !crop.pts || !crop.pts.length) return;
+    const maxIdx = crop.pts[crop.pts.length - 1].idx;
+    if (crop.i0 === 0 && crop.i1 === maxIdx && !cropDraft.has(crop.fid)) return;
+    pushUndo();
+    crop.i0 = 0; crop.i1 = maxIdx;
     cropDraft.delete(crop.fid);
-    renderList(); renderCropMap(); renderCropBar(); renderFsSide();
+    renderList(); renderCropMap(); renderCropBar(); renderFsSide(); syncUndoBtn();
+  }
+
+  // ---- 裁剪/拆分撤销栈 + 快捷键（Ctrl+Z / Cmd+Z）----
+  function captureUndoState() {
+    return {
+      files: fitFiles.map(f => ({
+        id: f.id,
+        name: f.name,
+        bytes: f.bytes,
+        sum: f.sum,
+        cropRev: cropBytesRev.has(f),
+        ref: f,
+      })),
+      selectedFid,
+      cropMode,
+      splitMode,
+      lastCropFid,
+      lastProfileRange: lastProfileRange ? { ...lastProfileRange } : null,
+      cropDraft: new Map([...cropDraft.entries()].map(([k, v]) => [k, { i0: v.i0, i1: v.i1 }])),
+      crop: crop ? {
+        fid: crop.fid,
+        i0: crop.i0,
+        i1: crop.i1,
+        pts: crop.pts,
+        cuts: Array.isArray(crop.cuts) ? [...crop.cuts] : [],
+      } : null,
+    };
+  }
+  function pushUndoSnap(snap) {
+    if (!snap) return;
+    undoStack.push(snap);
+    if (undoStack.length > UNDO_LIMIT) undoStack.shift();
+    syncUndoBtn();
+  }
+  function pushUndo() {
+    pushUndoSnap(captureUndoState());
+  }
+  function clearUndo() {
+    undoStack.length = 0;
+    _dragUndoSnap = null;
+    syncUndoBtn();
+  }
+  function canUndo() {
+    return undoStack.length > 0;
+  }
+  function syncUndoBtn() {
+    const can = undoStack.length > 0;
+    const tip = typeof t === 'function' ? t('fit_undoHint') : '';
+    const label = typeof t === 'function' ? t('fit_undo') : 'Undo';
+    for (const id of ['fitUndoBtn', 'fitSplitUndoBtn']) {
+      const btn = $(id);
+      if (!btn) continue;
+      btn.disabled = !can;
+      if (tip) btn.title = tip;
+      if (label) btn.textContent = label;
+    }
+    const bar = $('fitCropBar');
+    const fcUndo = bar && typeof bar.querySelector === 'function' ? bar.querySelector('.fc-undo') : null;
+    if (fcUndo) {
+      fcUndo.disabled = !can;
+      if (tip) fcUndo.title = tip;
+    }
+  }
+  function undo() {
+    if (!undoStack.length) return false;
+    const snap = undoStack.pop();
+    _dragUndoSnap = null;
+    fitFiles.length = 0;
+    for (const item of snap.files) {
+      const f = item.ref || { id: item.id, name: item.name, bytes: item.bytes, sum: item.sum };
+      f.id = item.id;
+      f.name = item.name;
+      f.bytes = item.bytes;
+      f.sum = item.sum;
+      if (item.cropRev) cropBytesRev.add(f);
+      else cropBytesRev.delete(f);
+      fitFiles.push(f);
+    }
+    selectedFid = snap.selectedFid;
+    cropMode = snap.cropMode;
+    splitMode = snap.splitMode;
+    lastCropFid = snap.lastCropFid;
+    lastProfileRange = snap.lastProfileRange ? { ...snap.lastProfileRange } : null;
+    cropDraft.clear();
+    for (const [k, v] of snap.cropDraft.entries()) {
+      cropDraft.set(k, { i0: v.i0, i1: v.i1 });
+    }
+    crop = snap.crop ? {
+      fid: snap.crop.fid,
+      i0: snap.crop.i0,
+      i1: snap.crop.i1,
+      pts: snap.crop.pts,
+      cuts: [...snap.crop.cuts],
+    } : null;
+    cropHandles = null;
+    const st = (typeof TrackMap !== 'undefined') ? TrackMap.state('fitMap') : null;
+    const keepView = !!(st && st.map);
+    renderList();
+    renderPanel(keepView ? false : undefined);
+    if (st && st.fullscreen && !cropMode) {
+      TrackMap.rerenderFullscreen(st, { fit: false });
+    }
+    renderCropBar();
+    renderFsSide();
+    syncCropBtn();
+    syncUndoBtn();
+    toast(t('fit_undone'), true);
+    return true;
+  }
+  function isEditableTarget(el) {
+    if (!el || el.nodeType !== 1) return false;
+    const tag = String(el.tagName || '').toUpperCase();
+    if (tag === 'TEXTAREA' || tag === 'SELECT') return true;
+    if (tag === 'INPUT') {
+      const tp = String(el.type || 'text').toLowerCase();
+      return !['checkbox', 'radio', 'button', 'submit', 'reset', 'file', 'range', 'color'].includes(tp);
+    }
+    if (el.isContentEditable) return true;
+    if (typeof el.closest === 'function' && el.closest('[contenteditable="true"],[contenteditable=""],[contenteditable="plaintext-only"]')) return true;
+    return false;
+  }
+  function isFitShortcutContext() {
+    const st = (typeof TrackMap !== 'undefined') ? TrackMap.state('fitMap') : null;
+    if (st && st.fullscreen) return true;
+    if (typeof document.querySelector === 'function' && document.querySelector('.tm-shell')) return false;
+    const tab = $('tab-fit');
+    return !!(tab && tab.classList && tab.classList.contains('active'));
+  }
+  function onKeyDown(e) {
+    if (!e || e.defaultPrevented || e.repeat) return;
+    if (String(e.key || '').toLowerCase() !== 'z') return;
+    const hasMod = (e.ctrlKey || e.metaKey) && !(e.ctrlKey && e.metaKey);
+    if (!hasMod || e.shiftKey || e.altKey) return;
+    if (!isFitShortcutContext()) return;
+    if (typeof document.querySelector === 'function' && document.querySelector('.modal-mask.show')) return;
+    if (isEditableTarget(e.target) || isEditableTarget(typeof document !== 'undefined' ? document.activeElement : null)) return;
+    if (!undoStack.length) return;
+    if (typeof e.preventDefault === 'function') e.preventDefault();
+    undo();
   }
 
   // 语言切换重渲染（index.html setLang 调用）：卡片标签/工具条/裁剪条/底图按钮
@@ -1699,6 +2005,7 @@ const FitUI = (() => {
     renderList();
     renderPanel();   // → renderMap：非裁剪全量重绘 / 裁剪态走 renderCropMap + syncCropBtn
     if (cropMode) { renderCropBar(); renderFsSide(); }
+    syncUndoBtn();
     refreshAuthPill();   // 胶囊文案跟随语言
     renderProfileMenu(); // 剖面曲线菜单文案跟随语言
     // 底图切换按钮文案在 setTile 首建时写死，语言切换只刷这里（含全屏壳）
@@ -1708,7 +2015,7 @@ const FitUI = (() => {
     });
   }
 
-  function renderPanel() {
+  function renderPanel(fit) {
     const n = fitFiles.length;
     $('fitPanel').style.display = n ? '' : 'none';
     if (!n) {
@@ -1718,6 +2025,7 @@ const FitUI = (() => {
       const eleCard = $('fitEleCard'); if (eleCard) eleCard.style.display = 'none';
       refreshAuthPill();
       syncCropBtn();
+      syncUndoBtn();
       return;
     }
     const one = n >= 1;
@@ -1734,8 +2042,9 @@ const FitUI = (() => {
     const impTgt = $('fitImportTarget'); if (impTgt) impTgt.textContent = sfName;
     refreshImportSrc();
     refreshUploadTarget();
-    renderMap();
+    renderMap(undefined, fit);
     renderProfile();
+    syncUndoBtn();
   }
 
   // ---- 上传到 Strava（经本地服务代理，浏览器直连被 CORS 拦） ----
@@ -1894,6 +2203,10 @@ const FitUI = (() => {
   }
 
   function init() {
+    if (!_keyBound && typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+      document.addEventListener('keydown', onKeyDown);
+      _keyBound = true;
+    }
     const list = $('fitFileList');
     const input = $('fitInput');
     if (!list || !input) return;
@@ -1935,5 +2248,5 @@ const FitUI = (() => {
     _authPillTimer = setInterval(refreshAuthPill, 60000);   // 授权状态低频轮询（用户可能在别处完成授权）
   }
 
-  return { init, relang, addFiles, remove, clearAll, pickFiles, downloadFile, runStrip, runConvert, runEleCalib, runManualEle, openManualEle, runGcjFix, runSensorImport, runSplit, runCombine, toggleCrop, toggleSplit, cropApply, cropApplyAll, cropDownload, cropReset, cropSelectFile, selectFile, splitSuggest, splitClearCuts, splitGo, runUpload, reauthForUpload, ensureFs, toggleProfileMenu, closeProfileMenu, toggleActionMenu };
+  return { init, relang, addFiles, remove, clearAll, pickFiles, downloadFile, runStrip, runConvert, runEleCalib, runManualEle, openManualEle, runGcjFix, runSensorImport, runSplit, runCombine, toggleCrop, toggleSplit, cropApply, cropApplyAll, cropDownload, cropReset, cropSelectFile, selectFile, splitSuggest, splitClearCuts, splitGo, undo, canUndo, runUpload, reauthForUpload, ensureFs, toggleProfileMenu, closeProfileMenu, toggleActionMenu, listOpenedFiles, getStickerPayload, sendToSticker };
 })();

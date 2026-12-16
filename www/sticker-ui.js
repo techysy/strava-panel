@@ -13,9 +13,76 @@ const StickerUI = (() => {
   let dbSearchTimer = 0;
   let photoSize = { w: 0, h: 0 };
   let widePreview = false;
+  let stageFullscreen = false;
+  let fsPlaceholder = null;
+  let fsSavedScrollY = 0;
   let inspectorTab = 'style';
   let openPicker = '';
   let lastVisualCenter = { cx: 0.5, cy: 0.5 };
+  let stageEscBound = false;
+  let editingCpId = null;
+
+  function loadMetricsCollapsed() {
+    try {
+      if (typeof localStorage !== 'undefined') return localStorage.getItem('sp-stk-metrics-collapsed') === '1';
+    } catch {}
+    return false;
+  }
+
+  function saveMetricsCollapsed(val) {
+    try {
+      if (typeof localStorage !== 'undefined') localStorage.setItem('sp-stk-metrics-collapsed', val ? '1' : '0');
+    } catch {}
+  }
+
+  let metricsCollapsed = loadMetricsCollapsed();
+
+  function isEscapeKey(e) {
+    return !!(e && (e.key === 'Escape' || e.key === 'Esc' || e.code === 'Escape'));
+  }
+
+  function hasVisibleEl(id) {
+    const el = $(id);
+    return !!(el && el.classList && typeof el.classList.contains === 'function' && el.classList.contains('show'));
+  }
+
+  function hasOtherOverlayAboveStage() {
+    if (typeof document === 'undefined' || typeof document.querySelector !== 'function') return false;
+    return !!(document.querySelector('.modal-mask.show') || document.querySelector('.tm-shell'));
+  }
+
+  function onStageEscKey(e) {
+    if (!isEscapeKey(e) || e.defaultPrevented) return;
+    if (editingCpId) {
+      if (typeof e.preventDefault === 'function') e.preventDefault();
+      if (typeof e.stopPropagation === 'function') e.stopPropagation();
+      cancelRenameCp();
+      return;
+    }
+    if (hasVisibleEl('stkDbMask')) {
+      if (typeof e.preventDefault === 'function') e.preventDefault();
+      if (typeof e.stopPropagation === 'function') e.stopPropagation();
+      closeDbPicker();
+      return;
+    }
+    if (hasVisibleEl('stkStagedMask')) {
+      if (typeof e.preventDefault === 'function') e.preventDefault();
+      if (typeof e.stopPropagation === 'function') e.stopPropagation();
+      closeStagedPicker();
+      return;
+    }
+    if (!stageFullscreen) return;
+    if (hasOtherOverlayAboveStage()) return;
+    if (typeof e.preventDefault === 'function') e.preventDefault();
+    if (typeof e.stopPropagation === 'function') e.stopPropagation();
+    toggleStageFullscreen(false);
+  }
+
+  function ensureStageEscListener() {
+    if (stageEscBound || typeof document === 'undefined' || typeof document.addEventListener !== 'function') return;
+    stageEscBound = true;
+    document.addEventListener('keydown', onStageEscKey, true);
+  }
 
   function normHex(val) {
     if (typeof Sticker !== 'undefined' && typeof Sticker.normalizeHexColor === 'function') {
@@ -54,6 +121,23 @@ const StickerUI = (() => {
     } catch {}
   }
 
+  function loadSavedLocStyle() {
+    try {
+      if (typeof localStorage !== 'undefined') {
+        const saved = localStorage.getItem('sp-stk-loc-style');
+        if (saved === 'cityStreet' || saved === 'regionCity') return saved;
+      }
+    } catch {}
+    return 'regionCity';
+  }
+
+  function saveLocStyle(style) {
+    const s = style === 'cityStreet' ? 'cityStreet' : 'regionCity';
+    try {
+      if (typeof localStorage !== 'undefined') localStorage.setItem('sp-stk-loc-style', s);
+    } catch {}
+  }
+
   let customColor = loadSavedCustomColor();
 
   const cfg = {
@@ -68,6 +152,7 @@ const StickerUI = (() => {
     lineWidth: 7,
     unit: 'metric',
     speedMode: 'auto',
+    locationStyle: loadSavedLocStyle(),
     showRoute: true,
     showStart: true,
     showEnd: true,
@@ -178,14 +263,226 @@ const StickerUI = (() => {
     } catch { /* 本地无库或离线时不影响贴图核心使用 */ }
   }
 
+  // ---- 暂存区 / 已打开文件读取（FIT 工具 & 出行计划 GPX）----
+  function getStagedFitFiles() {
+    if (isStandaloneMode()) return [];
+    if (typeof FitUI !== 'undefined' && typeof FitUI.listOpenedFiles === 'function') {
+      try { return FitUI.listOpenedFiles() || []; } catch { return []; }
+    }
+    return [];
+  }
+
+  function getStagedTripGpx() {
+    if (isStandaloneMode()) return null;
+    if (typeof window !== 'undefined' && typeof window.getTripGpxForSticker === 'function') {
+      try { return window.getTripGpxForSticker() || null; } catch { return null; }
+    }
+    return null;
+  }
+
+  function getStagedCount() {
+    return getStagedFitFiles().length + (getStagedTripGpx() ? 1 : 0);
+  }
+
+  function cleanLocStr(v) {
+    return String(v == null ? '' : v).trim();
+  }
+
+  function normalizeLocationStyle(style) {
+    return style === 'cityStreet' ? 'cityStreet' : 'regionCity';
+  }
+
+  function normalizeGeoPayload(res) {
+    if (!res || typeof res !== 'object') return null;
+    const country = cleanLocStr(res.country);
+    const province = cleanLocStr(res.province || res.state);
+    const city = cleanLocStr(res.city || res.place);
+    const district = cleanLocStr(res.district || res.suburb);
+    const street = cleanLocStr(res.street);
+    const area = cleanLocStr(res.area)
+      || ((country && province && province !== city && province !== country) ? `${country} · ${province}` : '')
+      || country
+      || province
+      || cleanLocStr(res.region);
+    const streetOrDistrict = cleanLocStr(res.streetOrDistrict)
+      || street
+      || (district && district !== city ? district : '')
+      || district
+      || city;
+    const place = cleanLocStr(res.place) || city || district || province;
+    const region = cleanLocStr(res.region) || area || country || province;
+    if (!place && !city && !street && !district && !area && !region) return null;
+    return { country, province, city, district, street, area, streetOrDistrict, place, region };
+  }
+
+  function formatGeoForStyle(geo, style) {
+    const g = normalizeGeoPayload(geo);
+    if (!g) return { name: '', region: '' };
+    if (normalizeLocationStyle(style) === 'cityStreet') {
+      const name = g.street
+        || (g.district && g.district !== g.city ? g.district : '')
+        || g.streetOrDistrict
+        || g.place
+        || g.city;
+      let reg = g.city || g.place || '';
+      if (!reg || reg === name) {
+        reg = g.province || g.country || g.region || '';
+      }
+      return { name, region: reg };
+    }
+    const name = g.city || g.place || g.district || g.province || '';
+    let reg = g.area || g.region || g.country || g.province || '';
+    if (reg === name) reg = g.country || '';
+    return { name, region: reg };
+  }
+
+  function ensureLocByStyle(item) {
+    if (!item) return null;
+    if (!item._locByStyle) {
+      const hasInit = !!(cleanLocStr(item.locationName) || cleanLocStr(item.locationRegion));
+      item._locByStyle = {
+        regionCity: { name: item.locationName || '', region: item.locationRegion || '', dirty: hasInit },
+        cityStreet: { name: '', region: '', dirty: false },
+      };
+    }
+    return item._locByStyle;
+  }
+
+  function syncItemLocationStyle(item, style = cfg.locationStyle) {
+    if (!item) return;
+    const st = normalizeLocationStyle(style);
+    const byStyle = ensureLocByStyle(item);
+    const slot = byStyle[st];
+    if (slot && (slot.dirty || slot.name || slot.region)) {
+      item.locationName = slot.name;
+      item.locationRegion = slot.region;
+    } else if (item._geoData) {
+      const pair = formatGeoForStyle(item._geoData, st);
+      byStyle[st] = { name: pair.name, region: pair.region, dirty: false };
+      item.locationName = pair.name;
+      item.locationRegion = pair.region;
+    } else {
+      item.locationName = '';
+      item.locationRegion = '';
+    }
+  }
+
+  function applyGeoToItem(item, res, force = false) {
+    const geo = normalizeGeoPayload(res);
+    if (!item || !geo) return false;
+    const byStyle = ensureLocByStyle(item);
+    item._geoData = geo;
+    item._geoResolved = true;
+    item._geoLang = langCode();
+    item._geoLastFailAt = 0;
+    for (const st of ['regionCity', 'cityStreet']) {
+      if (force || !byStyle[st].dirty) {
+        const pair = formatGeoForStyle(geo, st);
+        byStyle[st] = { name: pair.name, region: pair.region, dirty: false };
+      }
+    }
+    syncItemLocationStyle(item);
+    return true;
+  }
+
+  function createTrackItem(name, track) {
+    const fullStats = Sticker.computeStats(track, 0, Math.max(0, track.pts.length - 1));
+    const lastIdx = Math.max(0, track.pts.length - 1);
+    const initName = track.locationName || '';
+    const initRegion = track.locationRegion || '';
+    const hasInit = !!(cleanLocStr(initName) || cleanLocStr(initRegion));
+    return {
+      id: ++seq,
+      name,
+      track,
+      fullStats,
+      i0: 0,
+      i1: lastIdx,
+      cpIdx: Math.floor(lastIdx / 2),
+      gainOverride: null,
+      maxEleOverride: null,
+      tempOverride: null,
+      startTimeText: '',
+      locationName: initName,
+      locationRegion: initRegion,
+      _locByStyle: {
+        regionCity: { name: initName, region: initRegion, dirty: hasInit },
+        cityStreet: { name: '', region: '', dirty: false },
+      },
+      _geoData: null,
+      _geoResolved: false,
+      _geoLang: '',
+      _geoLastFailAt: 0,
+      _geoBusy: false,
+    };
+  }
+
+  function clampCpIdx(item) {
+    if (!item || !item.track || !item.track.pts.length) return 0;
+    const lo = Math.max(0, Math.min(item.track.pts.length - 1, item.i0 || 0));
+    const hi = Math.max(lo, Math.min(item.track.pts.length - 1, item.i1 ?? (item.track.pts.length - 1)));
+    if (item.cpIdx == null || !Number.isFinite(item.cpIdx)) {
+      item.cpIdx = Math.round((lo + hi) / 2);
+    }
+    item.cpIdx = Math.max(lo, Math.min(hi, Math.round(item.cpIdx)));
+    return item.cpIdx;
+  }
+
+  function getActiveStats(item) {
+    if (!item) return null;
+    if (lastStats && lastStats.i0 === item.i0 && lastStats.i1 === item.i1 && lastStats.cumKmAt instanceof Map) {
+      return lastStats;
+    }
+    return Sticker.computeStats(item.track, item.i0, item.i1, {
+      elevGainOverride: item.gainOverride,
+      maxEleOverride: item.maxEleOverride,
+      tempOverride: item.tempOverride,
+    });
+  }
+
+  function segKmAtIdx(item, idx, statsOverride) {
+    if (!item || !item.track || !item.track.pts.length) return 0;
+    const st = statsOverride || getActiveStats(item);
+    if (st && st.cumKmAt instanceof Map && st.cumKmAt.has(idx)) {
+      return st.cumKmAt.get(idx) || 0;
+    }
+    return 0;
+  }
+
+  function formatCpCursorDist(km) {
+    const imp = cfg.unit === 'imperial';
+    const v = imp ? km * 0.621371 : km;
+    return `${v.toFixed(1)}${imp ? 'mi' : 'km'}`;
+  }
+
+  function refreshStagedBadge() {
+    const cnt = getStagedCount();
+    const emptyBtn = $('stkStagedEmptyBtn');
+    if (emptyBtn) {
+      emptyBtn.textContent = cnt > 0 ? tr('stk_fromStagedCount', { n: cnt }) : tr('stk_fromStaged');
+    }
+    const cardTitle = $('stkStagedCardTitle');
+    if (cardTitle) {
+      cardTitle.textContent = cnt > 0 ? tr('stk_fromStagedCount', { n: cnt }) : tr('stk_fromStaged');
+    }
+    const cardSub = $('stkStagedCardSub');
+    if (cardSub) {
+      cardSub.textContent = cnt > 0 ? tr('stk_fromStagedSubCount', { n: cnt }) : tr('stk_fromStagedSub');
+    }
+  }
+
   // ---- 文件列表与导入区 ----
   function addCardHtml() {
     const standalone = isStandaloneMode();
     const hasSample = typeof window !== 'undefined' && typeof window.loadDemoStickerTrack === 'function';
+    const stagedCnt = standalone ? 0 : getStagedCount();
+    const stagedLabel = stagedCnt > 0 ? tr('stk_fromStagedCount', { n: stagedCnt }) : tr('stk_fromStaged');
+    const stagedSub = stagedCnt > 0 ? tr('stk_fromStagedSubCount', { n: stagedCnt }) : tr('stk_fromStagedSub');
     if (!tracks.length) {
       const dbBtn = standalone
         ? (hasSample ? `<button type="button" class="btn" onclick="event.stopPropagation();window.loadDemoStickerTrack()"><svg class="ic" aria-hidden="true"><use href="#i-route"/></svg>${esc(tr('stk_trySample'))}</button>` : '')
-        : `<button type="button" class="btn" onclick="event.stopPropagation();StickerUI.openDbPicker()"><svg class="ic" aria-hidden="true"><use href="#i-database"/></svg>${esc(tr('stk_fromDb'))}</button>`;
+        : `<button type="button" class="btn" id="stkStagedEmptyBtn" onclick="event.stopPropagation();StickerUI.openStagedPicker()"><svg class="ic" aria-hidden="true"><use href="#i-file"/></svg>${esc(stagedLabel)}</button>
+           <button type="button" class="btn" onclick="event.stopPropagation();StickerUI.openDbPicker()"><svg class="ic" aria-hidden="true"><use href="#i-database"/></svg>${esc(tr('stk_fromDb'))}</button>`;
       return `<div class="fit-empty" id="stkAddCard" onclick="StickerUI.pickFiles()" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();StickerUI.pickFiles()}">
         <div class="empty-icon"><svg class="ic" aria-hidden="true"><use href="#i-image"/></svg><span><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg></span></div>
         <h3>${esc(tr('stk_emptyTitle'))}</h3>
@@ -197,6 +494,11 @@ const StickerUI = (() => {
         <small><svg class="ic" aria-hidden="true"><use href="#i-key"/></svg>${esc(tr('fit_localNote'))}</small>
       </div>`;
     }
+    const stagedCard = standalone ? '' : `<div class="fit-file fit-add" id="stkStagedCard" onclick="StickerUI.openStagedPicker()" title="${esc(stagedSub)}">
+      <svg class="ic" aria-hidden="true"><use href="#i-file"/></svg>
+      <div class="fa-t" id="stkStagedCardTitle">${esc(stagedLabel)}</div>
+      <div class="fa-s" id="stkStagedCardSub">${esc(stagedSub)}</div>
+    </div>`;
     const dbCard = standalone ? '' : `<div class="fit-file fit-add" onclick="StickerUI.openDbPicker()" title="${esc(tr('stk_fromDbSub'))}">
       <svg class="ic" aria-hidden="true"><use href="#i-database"/></svg>
       <div class="fa-t">${esc(tr('stk_fromDb'))}</div>
@@ -206,7 +508,7 @@ const StickerUI = (() => {
       <svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg>
       <div class="fa-t">${esc(tr('stk_addCard'))}</div>
       <div class="fa-s">${esc(tr('stk_addSub'))}</div>
-    </div>${dbCard}`;
+    </div>${stagedCard}${dbCard}`;
   }
 
   function renderList() {
@@ -265,26 +567,166 @@ const StickerUI = (() => {
           const txt = await file.text();
           track = Sticker.parseGpxTrack(txt, file.name);
         }
-        const fullStats = Sticker.computeStats(track, 0, track.pts.length - 1);
-        const item = {
-          id: ++seq,
-          name: file.name,
-          track,
-          fullStats,
-          i0: 0,
-          i1: Math.max(0, track.pts.length - 1),
-          gainOverride: null,
-          maxEleOverride: null,
-        };
+        const item = createTrackItem(file.name, track);
         tracks.push(item);
         activeId = item.id;
         cfg.title = track.title || '';
         enrichDbStats(item);
+        if (track.hasGps) maybeAutoResolveLocation(item, false);
       } catch (e) {
         notify(tr('fit_parseFail') + ': ' + file.name + ' - ' + e.message, false);
       }
     }
     renderAll(true);
+  }
+
+  function importBuffer(fileName, data, opts = {}) {
+    if (!fileName || data == null) return false;
+    const isFit = /\.fit$/i.test(fileName);
+    const isGpx = /\.gpx$/i.test(fileName);
+    if (!isFit && !isGpx) {
+      notify(tr('stk_onlyFitGpx') + ': ' + fileName, false);
+      return false;
+    }
+    try {
+      let track;
+      if (isFit) {
+        const buf = data instanceof Uint8Array ? data : new Uint8Array(data);
+        track = Sticker.parseFitTrack(buf, fileName);
+      } else {
+        const txt = typeof data === 'string' ? data : new TextDecoder().decode(data);
+        track = Sticker.parseGpxTrack(txt, fileName);
+      }
+      const item = createTrackItem(fileName, track);
+      if (opts.source) item.stagedSource = opts.source;
+      if (opts.fid != null) item.stagedFid = opts.fid;
+      tracks.push(item);
+      activeId = item.id;
+      cfg.title = track.title || '';
+      if (!track.hasGps && cfg.preset === 'climb') cfg.preset = 'classic';
+      enrichDbStats(item);
+      if (track.hasGps) maybeAutoResolveLocation(item, false);
+      renderAll(true);
+      return true;
+    } catch (e) {
+      notify(tr('fit_parseFail') + ': ' + fileName + ' - ' + (e.message || e), false);
+      return false;
+    }
+  }
+
+  function renderStagedList() {
+    const listEl = $('stkStagedList');
+    const cntEl = $('stkStagedCount');
+    const allBtn = $('stkStagedImportAllBtn');
+    if (!listEl) return;
+    const fitList = getStagedFitFiles();
+    const tripGpx = getStagedTripGpx();
+    const total = fitList.length + (tripGpx ? 1 : 0);
+    if (cntEl) cntEl.textContent = total + ' ' + tr('stk_stagedUnit');
+    if (allBtn) allBtn.style.display = fitList.length >= 2 ? '' : 'none';
+    if (!total) {
+      listEl.innerHTML = `<div class="tt" style="padding:18px;text-align:center">
+        <div style="margin-bottom:10px">${esc(tr('stk_stagedEmpty'))}</div>
+        <button type="button" class="btn btn-sm" onclick="StickerUI.closeStagedPicker();if(typeof switchNav==='function')switchNav('fit');">${esc(tr('stk_goFitTool'))}</button>
+      </div>`;
+      return;
+    }
+    const parts = [];
+    if (fitList.length) {
+      parts.push(`<div class="tt" style="font-weight:700;padding:4px 2px 6px">${esc(tr('stk_stagedFitGroup'))} (${fitList.length})</div>`);
+      for (const f of fitList) {
+        const s = f.sum || {};
+        const km = s.distanceKm != null ? `${s.distanceKm.toFixed(2)} km` : '-';
+        const dur = s.moveTime != null ? Sticker.fmtDuration(s.moveTime) : (s.duration ? Sticker.fmtDuration(s.duration) : '-');
+        const ele = (s.elevGain != null && s.elevGain > 0) ? ` · ↑${s.elevGain}m` : '';
+        const badges = [];
+        if (f.isSelected) badges.push(`<b class="stk-st-tag on">${esc(tr('stk_stagedCur'))}</b>`);
+        if (f.hasCropDraft) badges.push(`<b class="stk-st-tag draft">${esc(tr('fit_cropDraft'))}</b>`);
+        if (s.has?.power) badges.push(`<b class="stk-st-tag">${esc(tr('fit_stripPower'))}</b>`);
+        if (s.has?.hr) badges.push(`<b class="stk-st-tag">${esc(tr('fit_stripHr'))}</b>`);
+        const rawBtn = f.hasCropDraft
+          ? `<button type="button" class="btn btn-sm" style="margin-left:auto;flex:none" onclick="event.stopPropagation();StickerUI.importFromFitStaged(${Number(f.id)}, false)">${esc(tr('stk_stagedImportFull'))}</button>`
+          : '';
+        const mainAction = f.hasCropDraft
+          ? `StickerUI.importFromFitStaged(${Number(f.id)}, true)`
+          : `StickerUI.importFromFitStaged(${Number(f.id)}, false)`;
+        parts.push(`<div class="act-pick-item stk-staged-item" role="button" tabindex="0" onclick="${mainAction}" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();${mainAction}}">
+          <div style="display:flex;align-items:center;gap:8px;width:100%">
+            <div style="flex:1;min-width:0">
+              <div class="ap-name" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+                <span>${esc(f.name)}</span>${badges.join('')}
+              </div>
+              <div class="ap-meta">${s.points || 0} ${esc(tr('fit_tagPoints'))} · ${dur} · ${km}${ele}</div>
+            </div>
+            ${rawBtn}
+          </div>
+        </div>`);
+      }
+    }
+    if (tripGpx) {
+      parts.push(`<div class="tt" style="font-weight:700;padding:10px 2px 6px">${esc(tr('stk_stagedTripGroup'))}</div>`);
+      const ele = tripGpx.hasEle ? ` · ↑${Math.round(tripGpx.elevGain || 0)}m` : '';
+      parts.push(`<button type="button" class="act-pick-item" onclick="StickerUI.importFromTripGpx()">
+        <span class="ap-name">${esc(tripGpx.fileName || 'route.gpx')}</span>
+        <span class="ap-meta">${tripGpx.pointsCount || 0} ${esc(tr('fit_tagPoints'))} · ${Number(tripGpx.distanceKm || 0).toFixed(2)} km${ele}</span>
+      </button>`);
+    }
+    listEl.innerHTML = parts.join('');
+  }
+
+  function openStagedPicker() {
+    if (isStandaloneMode()) return;
+    const mask = $('stkStagedMask');
+    if (!mask) return;
+    mask.classList.add('show');
+    mask.onclick = (e) => { if (e.target === mask) closeStagedPicker(); };
+    renderStagedList();
+  }
+
+  function closeStagedPicker() {
+    const mask = $('stkStagedMask');
+    if (mask) mask.classList.remove('show');
+  }
+
+  function importFromFitStaged(fid, useCrop = true) {
+    if (typeof FitUI === 'undefined' || typeof FitUI.getStickerPayload !== 'function') return false;
+    try {
+      const payload = FitUI.getStickerPayload(fid, useCrop);
+      if (!payload) return false;
+      closeStagedPicker();
+      const ok = importBuffer(payload.name, payload.bytes, { source: 'fit-staged', fid, cropped: payload.cropped });
+      if (ok) notify(tr('stk_stagedImported', { name: payload.name }), true);
+      return ok;
+    } catch (e) {
+      notify(tr('fit_parseFail') + ': ' + (e.message || e), false);
+      return false;
+    }
+  }
+
+  function importAllFromFitStaged() {
+    const list = getStagedFitFiles();
+    if (!list.length || typeof FitUI === 'undefined' || typeof FitUI.getStickerPayload !== 'function') return 0;
+    closeStagedPicker();
+    let count = 0;
+    for (const f of list) {
+      try {
+        const payload = FitUI.getStickerPayload(f.id, true);
+        if (payload && importBuffer(payload.name, payload.bytes, { source: 'fit-staged', fid: f.id, cropped: payload.cropped })) {
+          count++;
+        }
+      } catch {}
+    }
+    if (count) notify(tr('stk_stagedImportedAll', { n: count }), true);
+    return count;
+  }
+
+  function importFromTripGpx() {
+    const g = getStagedTripGpx();
+    if (!g || !g.xmlText) return false;
+    closeStagedPicker();
+    const ok = importBuffer(g.fileName || 'route.gpx', g.xmlText, { source: 'trip-gpx' });
+    if (ok) notify(tr('stk_stagedImported', { name: g.fileName || 'route.gpx' }), true);
+    return ok;
   }
 
   // ---- 从本地 SQLite 骑行库导入活动 ----
@@ -343,21 +785,12 @@ const StickerUI = (() => {
       if (typeof ensureApiToken === 'function') await ensureApiToken();
       const d = await apiGet('/api/sticker/activity?id=' + encodeURIComponent(id));
       const track = Sticker.parseDbActivity(d);
-      const fullStats = Sticker.computeStats(track, 0, Math.max(0, track.pts.length - 1));
-      const item = {
-        id: ++seq,
-        name: d.activity?.name || `Activity #${id}`,
-        track,
-        fullStats,
-        i0: 0,
-        i1: Math.max(0, track.pts.length - 1),
-        gainOverride: null,
-        maxEleOverride: null,
-      };
+      const item = createTrackItem(d.activity?.name || `Activity #${id}`, track);
       tracks.push(item);
       activeId = item.id;
       cfg.title = track.title || '';
       if (!track.hasGps && cfg.preset === 'climb') cfg.preset = 'classic';
+      if (track.hasGps) maybeAutoResolveLocation(item, false);
       renderAll(true);
       if (!track.hasGps) notify(tr('stk_dbNoStream'), true);
     } catch (e) {
@@ -367,8 +800,13 @@ const StickerUI = (() => {
 
   function selectFile(i) {
     if (!tracks[i]) return;
+    editingCpId = null;
     activeId = tracks[i].id;
     cfg.title = tracks[i].track.title || '';
+    syncItemLocationStyle(tracks[i]);
+    if (cfg.preset === 'locationStamp' && tracks[i].track.hasGps && !tracks[i].locationName) {
+      maybeAutoResolveLocation(tracks[i], false);
+    }
     renderAll(true);
   }
 
@@ -379,15 +817,19 @@ const StickerUI = (() => {
     if (wasActive) {
       activeId = tracks[0] ? tracks[0].id : 0;
       cfg.title = tracks[0] ? (tracks[0].track.title || '') : '';
+      if (tracks[0]) syncItemLocationStyle(tracks[0]);
     }
+    if (!tracks.length) stageFullscreen = false;
     renderAll(true);
   }
 
   function clearAll() {
+    editingCpId = null;
     tracks.length = 0;
     activeId = 0;
     lastStats = null;
     cfg.title = '';
+    stageFullscreen = false;
     if (typeof TrackMap !== 'undefined') TrackMap.clear('stkMap');
     renderAll(false);
   }
@@ -440,23 +882,41 @@ const StickerUI = (() => {
   }
 
   function mapMarkers(item) {
-    if (!cfg.showCps || !item || !item.track || !Array.isArray(item.track.cps)) return [];
-    return item.track.cps
-      .filter(cp => cp && cp.enabled !== false && cp.idx >= item.i0 && cp.idx <= item.i1 && validCoord(cp))
-      .map(cp => ({ lat: cp.lat, lon: cp.lon, kind: 'wp', label: cp.name }));
+    const list = [];
+    if (cfg.showCps && item && item.track && Array.isArray(item.track.cps)) {
+      for (const cp of item.track.cps) {
+        if (cp && cp.enabled !== false && cp.idx >= item.i0 && cp.idx <= item.i1 && validCoord(cp)) {
+          list.push({ lat: cp.lat, lon: cp.lon, kind: 'wp', label: cp.name });
+        }
+      }
+    }
+    if (item && item.track && item.track.hasGps && item.track.pts.length > 2) {
+      const curIdx = clampCpIdx(item);
+      const gpIdx = nearestGpsIdx(item.track.pts, curIdx, 1);
+      if (gpIdx != null && validCoord(item.track.pts[gpIdx])) {
+        const p = item.track.pts[gpIdx];
+        const kmTxt = formatCpCursorDist(segKmAtIdx(item, curIdx));
+        list.push({ lat: p.lat, lon: p.lon, kind: 'cp-pick', label: tr('stk_cpPickPin', { km: kmTxt }) });
+      }
+    }
+    return list;
   }
 
-  function snapGpsIdx(pts, ll) {
+  function snapGpsIdx(pts, ll, loIdx = 0, hiIdx = pts.length - 1) {
+    if (!pts || !pts.length) return null;
+    const loBound = Math.max(0, Math.min(pts.length - 1, Math.floor(loIdx) || 0));
+    const hiBound = Math.max(loBound, Math.min(pts.length - 1, Math.floor(hiIdx)));
+    const span = hiBound - loBound + 1;
     let best = null, bd = Infinity;
-    const step = pts.length > 4000 ? Math.ceil(pts.length / 4000) : 1;
-    for (let i = 0; i < pts.length; i += step) {
+    const step = span > 4000 ? Math.ceil(span / 4000) : 1;
+    for (let i = loBound; i <= hiBound; i += step) {
       const p = pts[i];
       if (!validCoord(p)) continue;
       const d = Sticker.haversineM(ll.lat, ll.lon, p.lat, p.lon);
       if (d < bd) { bd = d; best = i; }
     }
     if (best == null) return null;
-    const lo = Math.max(0, best - step * 2), hi = Math.min(pts.length - 1, best + step * 2);
+    const lo = Math.max(loBound, best - step * 2), hi = Math.min(hiBound, best + step * 2);
     for (let i = lo; i <= hi; i++) {
       const p = pts[i];
       if (!validCoord(p)) continue;
@@ -464,6 +924,16 @@ const StickerUI = (() => {
       if (d < bd) { bd = d; best = i; }
     }
     return best;
+  }
+
+  function mapClickHandler(item) {
+    return (ll) => {
+      const cur = getActive();
+      if (!cur || !item || cur.id !== item.id || !cur.track.pts.length) return;
+      const idx = snapGpsIdx(cur.track.pts, ll, cur.i0, cur.i1);
+      if (idx == null) return;
+      setCpCursorIdx(idx, true);
+    };
   }
 
   function mapHandlesOpts(item) {
@@ -493,9 +963,78 @@ const StickerUI = (() => {
         refreshStatsAndPreview(item);
         const st = TrackMap.state('stkMap');
         if (st) {
-          TrackMap.redrawTracks(st, buildMapTracks(item), { fit: false, noAutoSE: true, markers: mapMarkers(item), handles: mapHandlesOpts(item) });
+          TrackMap.redrawTracks(st, buildMapTracks(item), { fit: false, noAutoSE: true, markers: mapMarkers(item), handles: mapHandlesOpts(item), onMapClick: mapClickHandler(item) });
         }
       },
+    };
+  }
+
+  function syncFsHead() {
+    if (typeof TrackMap === 'undefined') return;
+    const st = TrackMap.state('stkMap');
+    if (!st || !st.fullscreen || !st.fsShell) return;
+    const head = st.fsShell.querySelector('.tm-fs-head');
+    if (!head) return;
+    head.style.display = 'flex';
+    let bar = head.querySelector('#stkFsCropBar');
+    if (!bar) {
+      bar = document.createElement('div');
+      bar.id = 'stkFsCropBar';
+      bar.className = 'fit-cropbar';
+      bar.innerHTML = '<span class="fc-t"></span><span class="fc-meta"></span>'
+        + '<span class="stk-fs-cp">'
+        + '<input type="text" id="stkFsCpName" class="fo-name" style="min-width:96px;max-width:140px;padding:3px 7px" onkeydown="if(event.key===\'Enter\'){event.preventDefault();StickerUI.addCpAt(\'cursor\',null,\'stkFsCpName\');}">'
+        + '<button type="button" class="btn primary fc-cp-add" onclick="StickerUI.addCpAt(\'cursor\',null,\'stkFsCpName\')" style="padding:4px 9px"></button>'
+        + '</span>'
+        + '<button type="button" class="btn fc-reset" onclick="StickerUI.resetCrop()" style="padding:4px 10px"></button>'
+        + '<button type="button" class="btn fc-done" onclick="const s=TrackMap.state(\'stkMap\');if(s)TrackMap.toggleFullscreen(s);" style="padding:4px 10px"></button>';
+      head.appendChild(bar);
+    }
+    const tEl = bar.querySelector('.fc-t');
+    const mEl = bar.querySelector('.fc-meta');
+    const cpWrap = bar.querySelector('.stk-fs-cp');
+    const cpInp = bar.querySelector('#stkFsCpName');
+    const cpAddBtn = bar.querySelector('.fc-cp-add');
+    const rstBtn = bar.querySelector('.fc-reset');
+    const doneBtn = bar.querySelector('.fc-done');
+    if (tEl) tEl.textContent = tr('stk_cropTip');
+    if (mEl) {
+      const sumEl = $('stkCropSummary');
+      mEl.textContent = sumEl ? sumEl.textContent : '';
+    }
+    const cur = getActive();
+    if (cpWrap) cpWrap.style.display = (cur && cur.track && cur.track.pts.length > 1) ? '' : 'none';
+    if (cpInp) cpInp.placeholder = tr('stk_cpPh');
+    if (cpAddBtn && cur && cur.track && cur.track.pts.length > 1) {
+      const curIdx = clampCpIdx(cur);
+      cpAddBtn.textContent = tr('stk_cpAddAtKm', { km: formatCpCursorDist(segKmAtIdx(cur, curIdx)) });
+    }
+    if (rstBtn) rstBtn.textContent = tr('fit_cropReset');
+    if (doneBtn) doneBtn.textContent = tr('fit_cropDone');
+  }
+
+  function registerMapFullscreen(st) {
+    if (!st || st._stkFsRegistered) return;
+    st._stkFsRegistered = true;
+    st.fsRenderer = (map, _el, _extra, opts) => {
+      const cur = getActive();
+      if (!cur || !cur.track || !cur.track.hasGps) return;
+      TrackMap.drawOn(map, buildMapTracks(cur), {
+        fit: opts?.fit !== false,
+        noAutoSE: true,
+        markers: mapMarkers(cur),
+        handles: mapHandlesOpts(cur),
+        onMapClick: mapClickHandler(cur),
+      });
+      syncFsHead();
+    };
+    st.onFullscreen = (on) => {
+      if (on) {
+        syncFsHead();
+        return;
+      }
+      const cur = getActive();
+      if (cur) renderMap(cur, true);
     };
   }
 
@@ -510,11 +1049,22 @@ const StickerUI = (() => {
     wrap.style.display = '';
     const mapTracks = buildMapTracks(item);
     const markers = mapMarkers(item);
+    const onMapClick = mapClickHandler(item);
     const st = TrackMap.state('stkMap');
+    if (st && st.fullscreen) {
+      registerMapFullscreen(st);
+      TrackMap.redrawTracks(st, mapTracks, { fit: false, noAutoSE: true, markers, handles: mapHandlesOpts(item), onMapClick });
+      syncFsHead();
+      return;
+    }
     if (st && !fit) {
-      TrackMap.redrawTracks(st, mapTracks, { fit: false, noAutoSE: true, markers, handles: mapHandlesOpts(item) });
+      registerMapFullscreen(st);
+      TrackMap.redrawTracks(st, mapTracks, { fit: false, noAutoSE: true, markers, handles: mapHandlesOpts(item), onMapClick });
+      if (st.fullscreen) syncFsHead();
     } else {
-      TrackMap.show('stkMap', mapTracks, { fit: true, noAutoSE: true, markers, handles: mapHandlesOpts(item) });
+      TrackMap.show('stkMap', mapTracks, { fit: true, noAutoSE: true, markers, handles: mapHandlesOpts(item), onMapClick });
+      const nextSt = TrackMap.state('stkMap');
+      if (nextSt) registerMapFullscreen(nextSt);
     }
   }
 
@@ -533,11 +1083,53 @@ const StickerUI = (() => {
       fill.style.left = p0 + '%';
       fill.style.width = Math.max(0.5, p1 - p0) + '%';
     }
+    clampCpIdx(item);
+    syncCpLocator(item);
+  }
+
+  function bindMiniProfilePicker(host) {
+    if (!host || host._cpPickBound || typeof host.addEventListener !== 'function') return;
+    host._cpPickBound = true;
+    let picking = false;
+    const pickAt = (clientX, immediateMap) => {
+      const item = getActive();
+      if (!item || !item.track || item.track.pts.length < 2) return;
+      const rect = typeof host.getBoundingClientRect === 'function' ? host.getBoundingClientRect() : null;
+      if (!rect || !rect.width || rect.width <= 0) return;
+      const frac = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+      const rawIdx = Math.round(frac * (item.track.pts.length - 1));
+      const clamped = Math.max(item.i0, Math.min(item.i1, rawIdx));
+      setCpCursorIdx(clamped, immediateMap);
+    };
+    host.addEventListener('pointerdown', (e) => {
+      if (e.button !== undefined && e.button !== 0) return;
+      picking = true;
+      pickAt(e.clientX, false);
+    });
+    host.addEventListener('pointermove', (e) => {
+      if (!picking) return;
+      pickAt(e.clientX, false);
+    });
+    const endPick = (e) => {
+      if (!picking) return;
+      picking = false;
+      if (e && Number.isFinite(e.clientX)) pickAt(e.clientX, true);
+      else {
+        const item = getActive();
+        if (item) renderMap(item, false);
+      }
+    };
+    host.addEventListener('pointerup', endPick);
+    host.addEventListener('pointercancel', endPick);
+    host.addEventListener('click', (e) => {
+      if (Number.isFinite(e.clientX)) pickAt(e.clientX, true);
+    });
   }
 
   function renderRangeSvg(item) {
     const host = $('stkMiniProfile');
     if (!host) return;
+    bindMiniProfilePicker(host);
     const pts = item.track.pts;
     const eles = pts.map((p, idx) => ({ idx, ele: p.ele })).filter(x => x.ele != null && Number.isFinite(x.ele));
     if (eles.length < 2) {
@@ -564,16 +1156,20 @@ const StickerUI = (() => {
     const x0 = ((item.i0 / maxI) * W).toFixed(1);
     const x1 = ((item.i1 / maxI) * W).toFixed(1);
     const wSel = Math.max(2, Number(x1) - Number(x0));
+    const curIdx = clampCpIdx(item);
+    const curX = ((curIdx / maxI) * W).toFixed(1);
     const cpPins = (cfg.showCps && item.track.cps ? item.track.cps : [])
       .filter(cp => cp && cp.enabled !== false && cp.idx >= item.i0 && cp.idx <= item.i1)
       .map(cp => {
         const cx = ((cp.idx / maxI) * W).toFixed(1);
-        return `<line x1="${cx}" y1="2" x2="${cx}" y2="${H}" stroke="#f59e0b" stroke-width="1.5" stroke-dasharray="2,2"/><circle cx="${cx}" cy="6" r="3" fill="#f59e0b"/>`;
+        return `<line x1="${cx}" y1="2" x2="${cx}" y2="${H}" stroke="#f59e0b" stroke-width="1.5" stroke-dasharray="2,2"/><circle cx="${cx}" cy="6" r="3" fill="#f59e0b"><title>${esc(cp.name)}</title></circle>`;
       }).join('');
+    const curPin = `<line x1="${curX}" y1="0" x2="${curX}" y2="${H}" stroke="#0ea5e9" stroke-width="1.5" stroke-dasharray="3,2"/><circle cx="${curX}" cy="${H - 8}" r="3.5" fill="#fff" stroke="#0ea5e9" stroke-width="2"/>`;
     host.innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">
       <polygon points="0,${H} ${poly.join(' ')} ${W},${H}" fill="rgba(148,163,184,0.18)"/>
       <polyline points="${poly.join(' ')}" fill="none" stroke="rgba(148,163,184,0.55)" stroke-width="1.5"/>
       <rect x="${x0}" y="0" width="${wSel}" height="${H}" fill="rgba(252,76,2,0.16)"/>
+      ${curPin}
       ${cpPins}
       <line x1="${x0}" y1="0" x2="${x0}" y2="${H}" stroke="#10b981" stroke-width="2"/>
       <line x1="${x1}" y1="0" x2="${x1}" y2="${H}" stroke="#ef4444" stroke-width="2"/>
@@ -748,6 +1344,7 @@ const StickerUI = (() => {
     const st = Sticker.computeStats(item.track, item.i0, item.i1, {
       elevGainOverride: item.gainOverride,
       maxEleOverride: item.maxEleOverride,
+      tempOverride: item.tempOverride,
     });
     lastStats = st;
 
@@ -765,11 +1362,13 @@ const StickerUI = (() => {
       if (st.cps && st.cps.length && cfg.showCps) parts.push(`${st.cps.length} CP`);
       rangeEl.textContent = parts.join(' · ');
     }
+    syncFsHead();
 
     renderRangeSvg(item);
     renderMetricToggles(item, st);
     renderEleCalibUi(item, st);
     renderCpBox(item, st);
+    syncExtraPresetFields(item, st);
 
     const sumEl = $('stkStyleSummary');
     if (sumEl) {
@@ -788,6 +1387,10 @@ const StickerUI = (() => {
     const scale = effectiveRenderScale(cfg.scale);
     const dim = Sticker.renderCanvas(canvas, item.track, stats, {
       ...cfg,
+      tempC: item.tempOverride != null ? item.tempOverride : cfg.tempC,
+      startTimeText: item.startTimeText || cfg.startTimeText,
+      locationName: item.locationName || cfg.locationName,
+      locationRegion: item.locationRegion || cfg.locationRegion,
       scale,
       lang: langCode(),
       routeColor: resolveRc(cfg.routeColor),
@@ -797,23 +1400,27 @@ const StickerUI = (() => {
   }
 
   const PRESET_ICONS = {
-    classic:     '<svg viewBox="0 0 20 16" width="18" height="14" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="1" width="14" height="14" rx="2" opacity=".45"/><path d="M6 5h8M5 8.5h10M7 12h6" stroke-linecap="round"/></svg>',
-    frostedCard: '<svg viewBox="0 0 20 16" width="18" height="14" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2" y="1.5" width="16" height="13" rx="2.5"/><path d="M5 5.5c2-2 4 1 6-1s2-1 4 0" stroke-linecap="round"/><rect x="4.5" y="9" width="5" height="3.5" rx="1"/><rect x="10.5" y="9" width="5" height="3.5" rx="1"/></svg>',
-    magazine:    '<svg viewBox="0 0 20 16" width="18" height="14" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 2.5h14M5 6.5h10" stroke-linecap="round"/><path d="M5 6.5h10" stroke-width="2.6"/><path d="M3 11.5h14M6.5 11.5v3M13.5 11.5v3" stroke-linecap="round"/></svg>',
-    pills:       '<svg viewBox="0 0 20 16" width="18" height="14" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="3" y="2" width="11" height="3.5" rx="1.7"/><rect x="6" y="6.5" width="11" height="3.5" rx="1.7"/><rect x="3" y="11" width="10" height="3.5" rx="1.7"/></svg>',
-    dotted:      '<svg viewBox="0 0 20 16" width="18" height="14" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 4c3-2 6 2 12-1" stroke-linecap="round"/><path d="M3 8.5h4M13 8.5h4M3 12h5M12 12h5" stroke-linecap="round"/><circle cx="10" cy="8.5" r=".7" fill="currentColor"/><circle cx="10" cy="12" r=".7" fill="currentColor"/></svg>',
-    receipt:     '<svg viewBox="0 0 20 16" width="18" height="14" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M4 1.5h12v12l-2-1.5-2 1.5-2-1.5-2 1.5-2-1.5-2 1.5z"/><path d="M6.5 5.5h7M6.5 8.5h7" stroke-linecap="round"/></svg>',
-    medal:       '<svg viewBox="0 0 20 16" width="18" height="14" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="10" cy="6" r="4.2"/><path d="M6 12.5h8M4.5 14.5h11" stroke-linecap="round"/></svg>',
-    cornerStamp: '<svg viewBox="0 0 20 16" width="18" height="14" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="1.5" width="14" height="13" rx="2.5"/><path d="M6 4.5v3M6 10h6M6 12.5h8" stroke-linecap="round"/></svg>',
-    routeOnly:   '<svg viewBox="0 0 20 16" width="18" height="14" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 12.5C5 7 9 11 11 6.5S15 4 16.5 3.5" stroke-linecap="round"/><circle cx="4" cy="12.5" r="1.4" fill="currentColor"/><circle cx="16.5" cy="3.5" r="1.4" fill="currentColor"/></svg>',
-    split:       '<svg viewBox="0 0 20 16" width="18" height="14" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 11.5C4.5 6 7 9 9.5 4.5" stroke-linecap="round"/><path d="M12 4.5h5M12 8h5M12 11.5h5" stroke-linecap="round"/></svg>',
-    leftRail:    '<svg viewBox="0 0 20 16" width="18" height="14" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 2.5v11" stroke-width="2.2" stroke-linecap="round"/><path d="M5.5 4.5h3M5.5 8h3M5.5 11.5h3M11.5 11.5c2-5 4-2 5.5-7" stroke-linecap="round"/></svg>',
-    bar:         '<svg viewBox="0 0 20 16" width="18" height="14" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 7.5C6.5 3 10 8 16 3.5" stroke-linecap="round"/><path d="M3 12.5h3.5M8.2 12.5h3.5M13.5 12.5H17" stroke-linecap="round" stroke-width="2"/></svg>',
-    minimalDual: '<svg viewBox="0 0 20 16" width="18" height="14" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 6.5C7 3 11 6.5 16 3" stroke-linecap="round"/><path d="M3 9.5h14" opacity=".6"/><path d="M3 12.5h4M8.5 12.5h4M14 12.5h3" stroke-linecap="round"/></svg>',
-    stravaPro:   '<svg viewBox="0 0 20 16" width="18" height="14" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2" y="4" width="5" height="8" rx="1"/><path d="M9 6h3.5M9 10h4.5" stroke-linecap="round"/><path d="M15.5 6h2M15.5 10h2" stroke-linecap="round"/></svg>',
-    climb:       '<svg viewBox="0 0 20 16" width="18" height="14" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M3 5c3-2.5 7 1.5 14-2" stroke-linecap="round"/><path d="M3 11l4-3 4 1.5 6-3V11z" opacity=".8"/><path d="M3 13.5h14" stroke-linecap="round"/></svg>',
-    hud:         '<svg viewBox="0 0 20 16" width="18" height="14" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M2 5V2.5h2.5M15.5 2.5H18V5M2 11v2.5h2.5M15.5 13.5H18V11" stroke-linecap="round"/><path d="M4.5 11.5l3.5-2.5 3 1.5 4.5-3" stroke-linecap="round"/></svg>',
-    badge:       '<svg viewBox="0 0 20 16" width="18" height="14" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M5 7c2.5-3.5 6 0 10-3" stroke-linecap="round"/><path d="M4 12h3M8.5 12h3M13 12h3" stroke-linecap="round"/></svg>',
+    classic:       '<svg viewBox="0 0 20 16" width="18" height="14" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="1" width="14" height="14" rx="2" opacity=".45"/><path d="M6 5h8M5 8.5h10M7 12h6" stroke-linecap="round"/></svg>',
+    frostedCard:   '<svg viewBox="0 0 20 16" width="18" height="14" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2" y="1.5" width="16" height="13" rx="2.5"/><path d="M5 5.5c2-2 4 1 6-1s2-1 4 0" stroke-linecap="round"/><rect x="4.5" y="9" width="5" height="3.5" rx="1"/><rect x="10.5" y="9" width="5" height="3.5" rx="1"/></svg>',
+    magazine:      '<svg viewBox="0 0 20 16" width="18" height="14" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 2.5h14M5 6.5h10" stroke-linecap="round"/><path d="M5 6.5h10" stroke-width="2.6"/><path d="M3 11.5h14M6.5 11.5v3M13.5 11.5v3" stroke-linecap="round"/></svg>',
+    pills:         '<svg viewBox="0 0 20 16" width="18" height="14" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="3" y="2" width="11" height="3.5" rx="1.7"/><rect x="6" y="6.5" width="11" height="3.5" rx="1.7"/><rect x="3" y="11" width="10" height="3.5" rx="1.7"/></svg>',
+    dotted:        '<svg viewBox="0 0 20 16" width="18" height="14" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 4c3-2 6 2 12-1" stroke-linecap="round"/><path d="M3 8.5h4M13 8.5h4M3 12h5M12 12h5" stroke-linecap="round"/><circle cx="10" cy="8.5" r=".7" fill="currentColor"/><circle cx="10" cy="12" r=".7" fill="currentColor"/></svg>',
+    receipt:       '<svg viewBox="0 0 20 16" width="18" height="14" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M4 1.5h12v12l-2-1.5-2 1.5-2-1.5-2 1.5-2-1.5-2 1.5z"/><path d="M6.5 5.5h7M6.5 8.5h7" stroke-linecap="round"/></svg>',
+    medal:         '<svg viewBox="0 0 20 16" width="18" height="14" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="10" cy="6" r="4.2"/><path d="M6 12.5h8M4.5 14.5h11" stroke-linecap="round"/></svg>',
+    cornerStamp:   '<svg viewBox="0 0 20 16" width="18" height="14" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="1.5" width="14" height="13" rx="2.5"/><path d="M6 4.5v3M6 10h6M6 12.5h8" stroke-linecap="round"/></svg>',
+    routeOnly:     '<svg viewBox="0 0 20 16" width="18" height="14" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 12.5C5 7 9 11 11 6.5S15 4 16.5 3.5" stroke-linecap="round"/><circle cx="4" cy="12.5" r="1.4" fill="currentColor"/><circle cx="16.5" cy="3.5" r="1.4" fill="currentColor"/></svg>',
+    split:         '<svg viewBox="0 0 20 16" width="18" height="14" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 11.5C4.5 6 7 9 9.5 4.5" stroke-linecap="round"/><path d="M12 4.5h5M12 8h5M12 11.5h5" stroke-linecap="round"/></svg>',
+    leftRail:      '<svg viewBox="0 0 20 16" width="18" height="14" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 2.5v11" stroke-width="2.2" stroke-linecap="round"/><path d="M5.5 4.5h3M5.5 8h3M5.5 11.5h3M11.5 11.5c2-5 4-2 5.5-7" stroke-linecap="round"/></svg>',
+    rightRail:     '<svg viewBox="0 0 20 16" width="18" height="14" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3.5 11.5C5 6 8 9 10.5 4" stroke-linecap="round"/><path d="M14 2.5v3M14 6.8v3M14 11v2.8M16.5 2.5v3M16.5 6.8v3M16.5 11v2.8" stroke-linecap="round"/></svg>',
+    bar:           '<svg viewBox="0 0 20 16" width="18" height="14" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 7.5C6.5 3 10 8 16 3.5" stroke-linecap="round"/><path d="M3 12.5h3.5M8.2 12.5h3.5M13.5 12.5H17" stroke-linecap="round" stroke-width="2"/></svg>',
+    minimalDual:   '<svg viewBox="0 0 20 16" width="18" height="14" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 6.5C7 3 11 6.5 16 3" stroke-linecap="round"/><path d="M3 9.5h14" opacity=".6"/><path d="M3 12.5h4M8.5 12.5h4M14 12.5h3" stroke-linecap="round"/></svg>',
+    stravaPro:     '<svg viewBox="0 0 20 16" width="18" height="14" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2" y="4" width="5" height="8" rx="1"/><path d="M9 6h3.5M9 10h4.5" stroke-linecap="round"/><path d="M15.5 6h2M15.5 10h2" stroke-linecap="round"/></svg>',
+    climb:         '<svg viewBox="0 0 20 16" width="18" height="14" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M3 5c3-2.5 7 1.5 14-2" stroke-linecap="round"/><path d="M3 11l4-3 4 1.5 6-3V11z" opacity=".8"/><path d="M3 13.5h14" stroke-linecap="round"/></svg>',
+    hud:           '<svg viewBox="0 0 20 16" width="18" height="14" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M2 5V2.5h2.5M15.5 2.5H18V5M2 11v2.5h2.5M15.5 13.5H18V11" stroke-linecap="round"/><path d="M4.5 11.5l3.5-2.5 3 1.5 4.5-3" stroke-linecap="round"/></svg>',
+    badge:         '<svg viewBox="0 0 20 16" width="18" height="14" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M5 7c2.5-3.5 6 0 10-3" stroke-linecap="round"/><path d="M4 12h3M8.5 12h3M13 12h3" stroke-linecap="round"/></svg>',
+    tempPill:      '<svg viewBox="0 0 20 16" width="18" height="14" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="4" width="16" height="8" rx="4"/><circle cx="7" cy="8" r="1.5"/><path d="M10.5 8h4.5" stroke-linecap="round"/></svg>',
+    timePill:      '<svg viewBox="0 0 20 16" width="18" height="14" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="4.5" width="16" height="8" rx="4"/><path d="M6.5 2.2h7M9 8.5h5" stroke-linecap="round"/></svg>',
+    locationStamp: '<svg viewBox="0 0 20 16" width="18" height="14" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 5.5h12M3 9h14M4 12.2h4M13 12.2h3" stroke-linecap="round"/></svg>',
   };
 
   function renderControls(item) {
@@ -881,27 +1488,118 @@ const StickerUI = (() => {
     syncPickerDrawers();
     syncPhotoStageUi();
     syncTransformControls();
+    syncMetricsCollapseUi();
     if (item && lastStats) renderMetricToggles(item, lastStats);
+  }
+
+  function syncMetricsCollapseUi(selectedCount) {
+    const card = $('stkMetricsCard');
+    if (card && card.classList) card.classList.toggle('collapsed', !!metricsCollapsed);
+    const body = $('stkMetricsBody');
+    if (body && body.style) body.style.display = metricsCollapsed ? 'none' : '';
+    const btn = $('stkMetricsToggleBtn');
+    if (btn) btn.setAttribute?.('aria-expanded', metricsCollapsed ? 'false' : 'true');
+    const txt = $('stkMetricsToggleText');
+    if (txt) txt.textContent = tr(metricsCollapsed ? 'stk_metricsExpand' : 'stk_metricsCollapse');
+    const sum = $('stkMetricsSummary');
+    if (sum) {
+      const cnt = Number.isFinite(selectedCount) ? selectedCount : cfg.metrics.length;
+      sum.textContent = tr('stk_metricsSelected', { n: cnt });
+    }
+  }
+
+  function toggleMetricsCollapse(force) {
+    metricsCollapsed = force !== undefined ? !!force : !metricsCollapsed;
+    saveMetricsCollapsed(metricsCollapsed);
+    syncMetricsCollapseUi();
+    return metricsCollapsed;
   }
 
   function renderMetricToggles(item, stats) {
     const box = $('stkMetricChecks');
-    if (!box) return;
+    if (!box) { syncMetricsCollapseUi(); return; }
     const lang = langCode();
     const isFoot = item.track.sport === 'running' || item.track.sport === 'walking' || item.track.sport === 'hiking';
     const speedKey = cfg.speedMode === 'pace' ? 'pace' : (cfg.speedMode === 'speed' ? 'speed' : (isFoot ? 'pace' : 'speed'));
-    const allKeys = ['distance', speedKey, 'time', 'elapsed', 'elevGain', 'avgPower', 'avgHr', 'avgCadence', 'avgGrade', 'maxEle', 'calories', 'co2Saved', 'yearTotalKm', 'yearCount', 'monthTotalKm'];
+    const allKeys = ['distance', speedKey, 'time', 'elapsed', 'elevGain', 'avgPower', 'avgHr', 'avgCadence', 'avgGrade', 'maxEle', 'calories', 'avgTemp', 'co2Saved', 'yearTotalKm', 'yearCount', 'monthTotalKm'];
+    let checkedCount = 0;
     const html = allKeys.map(k => {
       const val = Sticker.formatMetric(k, stats, { unit: cfg.unit, lang, sport: item.track.sport });
       if (!val) return '';
       const activeKey = k === speedKey && cfg.metrics.includes('speedOrPace') ? 'speedOrPace' : k;
       const checked = cfg.metrics.includes(activeKey) || cfg.metrics.includes(k);
+      if (checked) checkedCount++;
       return `<label class="stk-mchip${checked ? ' on' : ''}">
         <input type="checkbox" ${checked ? 'checked' : ''} onchange="StickerUI.toggleMetric('${k}', this.checked)">
         <span>${esc(val.label)}</span><b>${esc(val.text)}</b>
       </label>`;
     }).filter(Boolean).join('');
     box.innerHTML = html;
+    syncMetricsCollapseUi(checkedCount);
+  }
+
+  function syncCpLocator(item, statsOverride) {
+    const locBox = $('stkCpLoc');
+    if (!item || !item.track || item.track.pts.length <= 1) {
+      if (locBox) locBox.style.display = 'none';
+      return;
+    }
+    if (locBox) locBox.style.display = '';
+    const st = statsOverride || getActiveStats(item);
+    const curIdx = clampCpIdx(item);
+    const rng = $('stkCpPosRange');
+    if (rng) {
+      rng.min = String(item.i0);
+      rng.max = String(item.i1);
+      rng.value = String(curIdx);
+      rng.disabled = item.i1 <= item.i0;
+    }
+    const unitImp = cfg.unit === 'imperial';
+    const segKm = segKmAtIdx(item, curIdx, st);
+    const totalKm = Math.max(0, st?.distanceKm ?? segKmAtIdx(item, item.i1, st));
+    const dispVal = unitImp ? segKm * 0.621371 : segKm;
+    const dispTotal = unitImp ? totalKm * 0.621371 : totalKm;
+    const unitTxt = unitImp ? 'mi' : 'km';
+    const dec = dispTotal > 0 && dispTotal < 2 ? 2 : 1;
+
+    const kmInp = $('stkCpKmInput');
+    if (kmInp) {
+      kmInp.max = dispTotal > 0 ? dispTotal.toFixed(2) : '0';
+      kmInp.step = dispTotal > 0 && dispTotal < 2 ? '0.05' : '0.1';
+      kmInp.disabled = totalKm <= 0;
+      if (typeof document === 'undefined' || kmInp !== document.activeElement) {
+        kmInp.value = dispVal.toFixed(dec);
+      }
+    }
+    const unitEl = $('stkCpKmUnit');
+    if (unitEl) unitEl.textContent = unitTxt;
+
+    const metaEl = $('stkCpCursorMeta');
+    if (metaEl) {
+      const p = item.track.pts[curIdx];
+      const parts = [`${dispVal.toFixed(dec)} / ${dispTotal.toFixed(dec)} ${unitTxt}`];
+      if (p && p.ele != null && Number.isFinite(p.ele)) {
+        const eleVal = unitImp ? Math.round(p.ele * 3.28084) : Math.round(p.ele);
+        parts.push(`${eleVal}${unitImp ? 'ft' : 'm'}`);
+      }
+      metaEl.textContent = parts.join(' · ');
+    }
+  }
+
+  const CP_EDIT_SVG = '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg>';
+
+  function defaultCpName(which, existing) {
+    if (which === 'start' || which === 'end') {
+      const key = which === 'start' ? 'stk_cpDefaultStart' : 'stk_cpDefaultEnd';
+      const localized = tr(key);
+      const base = (localized && localized !== key)
+        ? localized
+        : (which === 'start' ? (langCode() === 'en' ? 'Start' : '起点') : (langCode() === 'en' ? 'End' : '终点'));
+      if (!existing.some(c => c && c.name === base)) return base;
+    }
+    let nextNum = existing.length + 1;
+    while (existing.some(c => c && c.name === 'CP' + nextNum)) nextNum++;
+    return 'CP' + nextNum;
   }
 
   function renderCpBox(item, stats) {
@@ -909,7 +1607,9 @@ const StickerUI = (() => {
     const box = $('stkCpList');
     if (!box) return;
     if (card) card.style.display = item.track.pts.length > 1 ? '' : 'none';
+    syncCpLocator(item, stats);
     const cps = item && item.track && Array.isArray(item.track.cps) ? item.track.cps : [];
+    if (editingCpId && !cps.some(c => c && c.id === editingCpId)) editingCpId = null;
     const cntEl = $('stkCpCount');
     const activeCount = (stats && stats.cps ? stats.cps.length : 0);
     if (cntEl) cntEl.textContent = cps.length ? `(${activeCount}/${cps.length})` : '';
@@ -921,16 +1621,66 @@ const StickerUI = (() => {
     box.innerHTML = cps.map(cp => {
       const inRange = cp.idx >= item.i0 && cp.idx <= item.i1;
       const checked = cp.enabled !== false;
+      const isEditing = editingCpId === cp.id;
       const d = kmById.get(cp.id);
-      const kmTxt = inRange && d != null ? ` ${d.toFixed(1)}km` : (!inRange ? ` (${tr('stk_cpOut')})` : '');
+      const unitImp = cfg.unit === 'imperial';
+      const dStr = d != null ? (unitImp ? (d * 0.621371).toFixed(1) + 'mi' : d.toFixed(1) + 'km') : '';
+      const kmTxt = inRange && dStr ? dStr : (!inRange ? `(${tr('stk_cpOut')})` : '');
       const delBtn = cp.manual
-        ? `<button type="button" class="stk-cp-del" onclick="StickerUI.removeCp('${esc(cp.id)}'); event.preventDefault(); event.stopPropagation();" title="${esc(tr('fit_remove'))}">×</button>`
+        ? `<button type="button" class="stk-cp-del" onclick="StickerUI.removeCp('${esc(cp.id)}'); event.preventDefault(); event.stopPropagation();" title="${esc(tr('fit_remove'))}" aria-label="${esc(tr('fit_remove'))}">×</button>`
         : '';
-      return `<label class="stk-mchip${checked && inRange ? ' on' : ''}" style="${inRange ? '' : 'opacity:.5'}">
-        <input type="checkbox" ${checked ? 'checked' : ''} onchange="StickerUI.toggleCp('${esc(cp.id)}', this.checked)">
-        <span>${esc(cp.name)}</span><b>${esc(kmTxt)}</b>${delBtn}
-      </label>`;
+      if (isEditing) {
+        return `<div class="stk-mchip stk-cp-chip editing${checked && inRange ? ' on' : ''}" data-cp-id="${esc(cp.id)}" style="${inRange ? '' : 'opacity:.5'}">
+          <input type="checkbox" ${checked ? 'checked' : ''} onchange="StickerUI.toggleCp('${esc(cp.id)}', this.checked)" aria-label="${esc(cp.name)}">
+          <input type="text" id="stkCpRenameInp" class="stk-cp-rename-inp" data-cp-rename="${esc(cp.id)}" value="${esc(cp.name)}" maxlength="40" placeholder="${esc(tr('stk_cpPh'))}" onkeydown="if(event.key==='Enter'){event.preventDefault();event.stopPropagation();StickerUI.commitRenameCp('${esc(cp.id)}',this.value);}else if(event.key==='Escape'||event.key==='Esc'){event.preventDefault();event.stopPropagation();StickerUI.cancelRenameCp();}" onblur="StickerUI.commitRenameCp('${esc(cp.id)}',this.value)">
+          ${kmTxt ? `<b>${esc(kmTxt)}</b>` : ''}
+          <button type="button" class="stk-cp-act stk-cp-ok" onpointerdown="event.preventDefault();event.stopPropagation();" onclick="const el=document.getElementById('stkCpRenameInp');StickerUI.commitRenameCp('${esc(cp.id)}',el?el.value:'');event.preventDefault();event.stopPropagation();" title="${esc(tr('modal_save'))}" aria-label="${esc(tr('modal_save'))}">✓</button>
+          <button type="button" class="stk-cp-act stk-cp-cancel" onpointerdown="event.preventDefault();event.stopPropagation();" onclick="StickerUI.cancelRenameCp();event.preventDefault();event.stopPropagation();" title="${esc(tr('modal_cancel'))}" aria-label="${esc(tr('modal_cancel'))}">✕</button>
+        </div>`;
+      }
+      return `<div class="stk-mchip stk-cp-chip${checked && inRange ? ' on' : ''}" data-cp-id="${esc(cp.id)}" style="${inRange ? '' : 'opacity:.5'}">
+        <input type="checkbox" ${checked ? 'checked' : ''} onchange="StickerUI.toggleCp('${esc(cp.id)}', this.checked)" aria-label="${esc(cp.name)}">
+        <button type="button" class="stk-cp-name" onpointerdown="if(document.getElementById('stkCpRenameInp'))event.preventDefault();" onclick="StickerUI.startRenameCp('${esc(cp.id)}')" title="${esc(tr('stk_cpRenameHint'))}"><span>${esc(cp.name)}</span></button>
+        ${kmTxt ? `<b>${esc(kmTxt)}</b>` : ''}
+        <button type="button" class="stk-cp-act stk-cp-edit" onpointerdown="if(document.getElementById('stkCpRenameInp'))event.preventDefault();" onclick="StickerUI.startRenameCp('${esc(cp.id)}')" title="${esc(tr('stk_cpRename'))}" aria-label="${esc(tr('stk_cpRename'))}">${CP_EDIT_SVG}</button>
+        ${delBtn}
+      </div>`;
     }).join('');
+  }
+
+  function setCpCursorIdx(rawIdx, immediateMap = true) {
+    const item = getActive();
+    if (!item || !item.track || item.track.pts.length < 2) return 0;
+    const idx = Math.max(item.i0, Math.min(item.i1, Math.round(Number(rawIdx) || 0)));
+    item.cpIdx = idx;
+    syncCpLocator(item);
+    renderRangeSvg(item);
+    syncFsHead();
+    if (immediateMap) {
+      renderMap(item, false);
+    } else {
+      cancelAnimationFrame(rafMap);
+      rafMap = requestAnimationFrame(() => renderMap(item, false));
+    }
+    return idx;
+  }
+
+  function onCpSliderInput(rawVal) {
+    setCpCursorIdx(rawVal, false);
+  }
+
+  function setCpKm(rawVal, fromInput = false) {
+    const item = getActive();
+    if (!item || !item.track || item.track.pts.length < 2) return 0;
+    const num = Number(rawVal);
+    if (!Number.isFinite(num)) return clampCpIdx(item);
+    const st = getActiveStats(item);
+    const unitImp = cfg.unit === 'imperial';
+    const wantKm = Math.max(0, unitImp ? num / 0.621371 : num);
+    const idx = typeof Sticker.indexAtSegKm === 'function'
+      ? Sticker.indexAtSegKm(item.track, item.i0, item.i1, wantKm, st?.cumKmAt)
+      : clampCpIdx(item);
+    return setCpCursorIdx(idx, !fromInput);
   }
 
   function toggleCp(id, checked) {
@@ -943,28 +1693,67 @@ const StickerUI = (() => {
     renderMap(item, false);
   }
 
-  function addCpAt(which) {
+  function addCpAt(which = 'cursor', explicitIdx = null, nameInputId = 'stkCpName') {
     const item = getActive();
     if (!item || !item.track.pts.length) return;
     const pts = item.track.pts;
-    const targetIdx = which === 'start' ? item.i0 : item.i1;
-    const rawIdx = nearestGpsIdx(pts, targetIdx, which === 'start' ? 1 : -1) ?? targetIdx;
+    let targetIdx;
+    if (which === 'start') targetIdx = item.i0;
+    else if (which === 'end') targetIdx = item.i1;
+    else if (explicitIdx != null && Number.isFinite(Number(explicitIdx))) {
+      targetIdx = Math.max(0, Math.min(pts.length - 1, Math.round(Number(explicitIdx))));
+    } else {
+      targetIdx = clampCpIdx(item);
+    }
+    const dir = which === 'end' ? -1 : 1;
+    let rawIdx = nearestGpsIdx(pts, targetIdx, dir) ?? targetIdx;
+    if (which === 'cursor' && (rawIdx < item.i0 || rawIdx > item.i1) && validCoord(pts[targetIdx])) {
+      rawIdx = targetIdx;
+    }
     const p = pts[rawIdx];
-    const inp = $('stkCpName');
+    const inp = $(nameInputId || 'stkCpName') || $('stkCpName');
     const customName = inp ? inp.value.trim() : '';
-    const nextNum = (item.track.cps ? item.track.cps.length : 0) + 1;
+    const existing = item.track.cps || [];
+    if (which === 'start' || which === 'end') {
+      const existingAnchor = existing.find(c =>
+        c && c.manual && c.idx === rawIdx && (c.anchor === which || !c.anchor)
+      );
+      if (existingAnchor) {
+        existingAnchor.anchor = which;
+        existingAnchor.enabled = true;
+        cfg.showCps = true;
+        if (customName) {
+          existingAnchor.name = customName;
+          if (inp) inp.value = '';
+          editingCpId = null;
+          renderControls(item);
+          refreshStatsAndPreview(item);
+          renderMap(item, false);
+          renderList();
+        } else {
+          renderControls(item);
+          refreshStatsAndPreview(item);
+          renderMap(item, false);
+          renderList();
+          startRenameCp(existingAnchor.id);
+        }
+        return existingAnchor;
+      }
+    }
     const cp = {
       id: 'cp-m-' + (++seq),
       idx: rawIdx,
       lat: p?.lat ?? null,
       lon: p?.lon ?? null,
       ele: p?.ele ?? null,
-      name: customName || ('CP' + nextNum),
+      name: customName || defaultCpName(which, existing),
       type: 'generic',
+      anchor: (which === 'start' || which === 'end') ? which : undefined,
       enabled: true,
       manual: true,
     };
-    item.track.cps = item.track.cps || [];
+    editingCpId = null;
+    item.track.cps = existing;
     item.track.cps.push(cp);
     item.track.cps.sort((a, b) => a.idx - b.idx);
     if (inp) inp.value = '';
@@ -973,11 +1762,72 @@ const StickerUI = (() => {
     refreshStatsAndPreview(item);
     renderMap(item, false);
     renderList();
+    return cp;
+  }
+
+  function renameCp(id, newName) {
+    const item = getActive();
+    if (!item || !item.track || !Array.isArray(item.track.cps)) return null;
+    const cp = item.track.cps.find(c => c && c.id === id);
+    if (!cp) return null;
+    const next = String(newName ?? '').trim();
+    if (!next) {
+      if (editingCpId === id) {
+        editingCpId = null;
+        renderCpBox(item, lastStats || getActiveStats(item));
+      }
+      return null;
+    }
+    if (editingCpId === id) editingCpId = null;
+    if (cp.name !== next) {
+      cp.name = next;
+      refreshStatsAndPreview(item);
+      renderMap(item, false);
+      renderList();
+    } else {
+      renderCpBox(item, lastStats || getActiveStats(item));
+    }
+    return cp;
+  }
+
+  function startRenameCp(id) {
+    const item = getActive();
+    if (!item || !item.track || !Array.isArray(item.track.cps)) return false;
+    const cp = item.track.cps.find(c => c && c.id === id);
+    if (!cp) return false;
+    if (editingCpId && editingCpId !== id) {
+      const prevInp = $('stkCpRenameInp');
+      if (prevInp) renameCp(editingCpId, prevInp.value);
+      else editingCpId = null;
+    }
+    editingCpId = id;
+    renderCpBox(item, lastStats || getActiveStats(item));
+    const box = $('stkCpList');
+    const inp = (box && typeof box.querySelector === 'function' ? box.querySelector('[data-cp-rename]') : null) || $('stkCpRenameInp');
+    if (inp) {
+      if (typeof inp.focus === 'function') inp.focus();
+      if (typeof inp.select === 'function') inp.select();
+    }
+    return true;
+  }
+
+  function commitRenameCp(id, rawName) {
+    if (editingCpId !== id) return null;
+    return renameCp(id, rawName);
+  }
+
+  function cancelRenameCp() {
+    if (!editingCpId) return false;
+    editingCpId = null;
+    const item = getActive();
+    if (item) renderCpBox(item, lastStats || getActiveStats(item));
+    return true;
   }
 
   function removeCp(id) {
     const item = getActive();
     if (!item || !item.track.cps) return;
+    if (editingCpId === id) editingCpId = null;
     item.track.cps = item.track.cps.filter(c => c.id !== id);
     refreshStatsAndPreview(item);
     renderMap(item, false);
@@ -990,6 +1840,10 @@ const StickerUI = (() => {
     const work = $('stkWorkspace');
     if (!work) return;
     if (!item) {
+      if (stageFullscreen) {
+        stageFullscreen = false;
+        syncStageFullscreenHost();
+      }
       work.style.display = 'none';
       return;
     }
@@ -1077,6 +1931,46 @@ const StickerUI = (() => {
     canvas.style.transform = 'translate(-50%, -50%)';
   }
 
+  function syncStageFullscreenHost() {
+    const prevCard = $('stkPreviewCard');
+    const docEl = typeof document !== 'undefined' ? document.documentElement : null;
+    const bodyEl = typeof document !== 'undefined' ? document.body : null;
+    if (stageFullscreen) {
+      if (docEl && docEl.classList) docEl.classList.add('stk-fs-lock');
+      if (bodyEl && bodyEl.classList) bodyEl.classList.add('stk-fs-lock');
+      if (prevCard && bodyEl && prevCard.parentNode && prevCard.parentNode !== bodyEl
+        && typeof document.createComment === 'function'
+        && typeof prevCard.parentNode.insertBefore === 'function'
+        && typeof bodyEl.appendChild === 'function') {
+        if (!fsPlaceholder) {
+          fsPlaceholder = document.createComment('stk-preview-anchor');
+          prevCard.parentNode.insertBefore(fsPlaceholder, prevCard);
+        }
+        if (typeof window !== 'undefined' && typeof window.scrollY === 'number') {
+          fsSavedScrollY = window.scrollY;
+        }
+        bodyEl.appendChild(prevCard);
+      }
+      return;
+    }
+    if (fsPlaceholder && fsPlaceholder.parentNode && prevCard
+      && typeof fsPlaceholder.parentNode.insertBefore === 'function') {
+      fsPlaceholder.parentNode.insertBefore(prevCard, fsPlaceholder);
+      if (typeof fsPlaceholder.remove === 'function') fsPlaceholder.remove();
+      else fsPlaceholder.parentNode.removeChild(fsPlaceholder);
+      fsPlaceholder = null;
+    }
+    if (docEl && docEl.classList) docEl.classList.remove('stk-fs-lock');
+    if (bodyEl && bodyEl.classList) bodyEl.classList.remove('stk-fs-lock');
+    if (fsSavedScrollY && typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
+      const y = fsSavedScrollY;
+      fsSavedScrollY = 0;
+      window.scrollTo(0, y);
+    } else {
+      fsSavedScrollY = 0;
+    }
+  }
+
   function syncPhotoStageUi(dimOverride) {
     const hasPhoto = cfg.previewBg === 'photo' && !!cfg.previewBgUrl;
     if (!hasPhoto && cfg.editTarget === 'sticker') cfg.editTarget = 'route';
@@ -1086,6 +1980,17 @@ const StickerUI = (() => {
     if (wideBtn) {
       wideBtn.classList.toggle('on', !!widePreview);
       wideBtn.textContent = tr(widePreview ? 'stk_wideOff' : 'stk_wideOn');
+    }
+    if (stageFullscreen && !getActive()) stageFullscreen = false;
+    syncStageFullscreenHost();
+    const prevCard = $('stkPreviewCard');
+    if (prevCard && prevCard.classList) {
+      prevCard.classList.toggle('stk-stage-fs', !!stageFullscreen);
+    }
+    const fullBtn = $('stkFullPreviewBtn');
+    if (fullBtn) {
+      fullBtn.classList.toggle('on', !!stageFullscreen);
+      fullBtn.textContent = tr(stageFullscreen ? 'stk_fullPreviewOff' : 'stk_fullPreviewOn');
     }
     const chgBtn = $('stkChangePhotoBtn'); if (chgBtn) chgBtn.style.display = hasPhoto ? '' : 'none';
     const paRow = $('stkPhotoAspectRow');  if (paRow) paRow.style.display = hasPhoto ? '' : 'none';
@@ -1158,6 +2063,23 @@ const StickerUI = (() => {
     if (item && inspectorTab === 'crop') {
       setTimeout(() => renderMap(item, false), 60);
     }
+  }
+
+  function toggleStageFullscreen(force) {
+    const next = force !== undefined ? !!force : !stageFullscreen;
+    if (next && !getActive()) {
+      stageFullscreen = false;
+      syncStageFullscreenHost();
+      return;
+    }
+    if (next) ensureStageEscListener();
+    if (next === stageFullscreen && force !== undefined) {
+      syncStageFullscreenHost();
+      return;
+    }
+    stageFullscreen = next;
+    syncPhotoStageUi();
+    requestAnimationFrame(() => syncPhotoStageUi());
   }
 
   function syncTransformControls() {
@@ -1261,7 +2183,172 @@ const StickerUI = (() => {
     renderControls(item);
     refreshStatsAndPreview(item);
   }
-  function setPreset(id) { cfg.preset = id; redraw(); }
+  function syncExtraPresetFields(item, stats) {
+    const row = $('stkExtraFieldRow');
+    if (!row) return;
+    const p = cfg.preset;
+    const showTemp = p === 'tempPill';
+    const showTime = p === 'timePill';
+    const showLoc = p === 'locationStamp';
+    row.style.display = (showTemp || showTime || showLoc) ? '' : 'none';
+    const tBox = $('stkExtraTempBox'); if (tBox) tBox.style.display = showTemp ? '' : 'none';
+    const tmBox = $('stkExtraTimeBox'); if (tmBox) tmBox.style.display = showTime ? '' : 'none';
+    const lBox = $('stkExtraLocBox'); if (lBox) lBox.style.display = showLoc ? '' : 'none';
+    const geoBtn = $('stkLocResolveBtn');
+    if (geoBtn) geoBtn.style.display = (showLoc && !isStandaloneMode() && item?.track?.hasGps) ? '' : 'none';
+
+    const tInp = $('stkTempInput');
+    if (tInp) {
+      const autoT = stats?.avgTempC != null ? String(Math.round(stats.avgTempC)) : '-';
+      tInp.placeholder = autoT;
+      if (tInp !== document.activeElement) tInp.value = item?.tempOverride != null ? String(item.tempOverride) : '';
+    }
+    const tmInp = $('stkStartTimeInput');
+    if (tmInp) {
+      let autoTm = '--:--';
+      if (stats?.startUnix) {
+        const d = new Date(stats.startUnix * 1000);
+        autoTm = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+      }
+      tmInp.placeholder = autoTm;
+      if (tmInp !== document.activeElement) tmInp.value = item?.startTimeText || '';
+    }
+    const locStyle = normalizeLocationStyle(cfg.locationStyle);
+    if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'function') {
+      document.querySelectorAll('[data-stk-locstyle]').forEach(b => {
+        if (b && b.classList) b.classList.toggle('on', b.dataset?.stkLocstyle === locStyle);
+      });
+    }
+    const lnInp = $('stkLocNameInput');
+    if (lnInp && lnInp !== document.activeElement) {
+      lnInp.value = item?.locationName || '';
+      lnInp.placeholder = locStyle === 'cityStreet' ? tr('stk_locStreetPh') : tr('stk_locCityPh');
+    }
+    const lrInp = $('stkLocRegionInput');
+    if (lrInp && lrInp !== document.activeElement) {
+      lrInp.value = item?.locationRegion || '';
+      lrInp.placeholder = locStyle === 'cityStreet' ? tr('stk_locStreetCityPh') : tr('stk_locRegionPh');
+    }
+  }
+
+  function setExtraField(which, rawVal) {
+    const item = getActive();
+    if (!item) return;
+    const s = String(rawVal == null ? '' : rawVal);
+    if (which === 'temp') {
+      const trimmed = s.trim();
+      if (trimmed === '') {
+        item.tempOverride = null;
+      } else {
+        const n = Number(trimmed);
+        if (!Number.isFinite(n)) return;
+        item.tempOverride = n;
+      }
+      refreshStatsAndPreview(item);
+      return;
+    }
+    if (which === 'startTime') {
+      item.startTimeText = s.trim();
+      if (lastStats) drawPreview(item, lastStats);
+      return;
+    }
+    if (which === 'locationName') {
+      item.locationName = s;
+      const byStyle = ensureLocByStyle(item);
+      const st = normalizeLocationStyle(cfg.locationStyle);
+      byStyle[st].name = s;
+      byStyle[st].region = item.locationRegion || '';
+      byStyle[st].dirty = true;
+      if (lastStats) drawPreview(item, lastStats);
+      return;
+    }
+    if (which === 'locationRegion') {
+      item.locationRegion = s;
+      const byStyle = ensureLocByStyle(item);
+      const st = normalizeLocationStyle(cfg.locationStyle);
+      byStyle[st].name = item.locationName || '';
+      byStyle[st].region = s;
+      byStyle[st].dirty = true;
+      if (lastStats) drawPreview(item, lastStats);
+    }
+  }
+
+  function setLocationStyle(style) {
+    const prev = normalizeLocationStyle(cfg.locationStyle);
+    const next = normalizeLocationStyle(style);
+    const item = getActive();
+    if (item) {
+      const byStyle = ensureLocByStyle(item);
+      if (item.locationName || item.locationRegion) {
+        byStyle[prev].name = item.locationName || '';
+        byStyle[prev].region = item.locationRegion || '';
+      }
+    }
+    cfg.locationStyle = next;
+    saveLocStyle(next);
+    if (item) {
+      syncItemLocationStyle(item, next);
+      if (!item.locationName && !item._geoResolved && !isStandaloneMode() && item.track?.hasGps) {
+        maybeAutoResolveLocation(item, false);
+      }
+    }
+    syncExtraPresetFields(item, lastStats);
+    if (item && lastStats) drawPreview(item, lastStats);
+  }
+
+  async function maybeAutoResolveLocation(item, force = false) {
+    if (!item || !item.track || !item.track.hasGps || isStandaloneMode()) return;
+    if (typeof apiGet !== 'function') return;
+    if (item._geoBusy) return;
+    if (!force) {
+      const byStyle = ensureLocByStyle(item);
+      const curSlot = byStyle[normalizeLocationStyle(cfg.locationStyle)];
+      if (curSlot?.dirty || item._geoResolved) return;
+      if (item._geoLastFailAt && Date.now() - item._geoLastFailAt < 5000) return;
+    }
+    const pts = item.track.pts || [];
+    const idx = nearestGpsIdx(pts, item.i0 || 0, 1);
+    if (idx == null || !pts[idx]) return;
+    item._geoBusy = true;
+    const btn = $('stkLocResolveBtn');
+    if (btn) btn.disabled = true;
+    try {
+      if (typeof ensureApiToken === 'function') await ensureApiToken();
+      const qs = `?lat=${encodeURIComponent(pts[idx].lat.toFixed(5))}&lon=${encodeURIComponent(pts[idx].lon.toFixed(5))}&lang=${encodeURIComponent(langCode())}`;
+      const res = await apiGet('/api/sticker/reverse-geocode' + qs);
+      if (res && applyGeoToItem(item, res, force)) {
+        if (getActive()?.id === item.id) {
+          syncExtraPresetFields(item, lastStats);
+          if (lastStats) drawPreview(item, lastStats);
+        }
+      } else {
+        item._geoLastFailAt = Date.now();
+        if (force) notify(tr('stk_locResolveFail'), false);
+      }
+    } catch {
+      item._geoLastFailAt = Date.now();
+      if (force) notify(tr('stk_locResolveFail'), false);
+    } finally {
+      item._geoBusy = false;
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  function resolveLocationNow() {
+    const item = getActive();
+    if (!item) return;
+    maybeAutoResolveLocation(item, true);
+  }
+
+  function setPreset(id) {
+    cfg.preset = id;
+    const item = getActive();
+    if (id === 'locationStamp' && item) {
+      syncItemLocationStyle(item);
+      maybeAutoResolveLocation(item, false);
+    }
+    redraw();
+  }
   function setBrand(id) { cfg.brandStyle = id; redraw(); }
   function setFont(id) { cfg.font = id; redraw(); }
   function syncColorControls() {
@@ -1592,6 +2679,7 @@ const StickerUI = (() => {
   }
 
   function ensureVisible() {
+    renderList();
     const item = getActive();
     if (item) {
       requestAnimationFrame(() => syncPhotoStageUi());
@@ -1641,6 +2729,7 @@ const StickerUI = (() => {
         rafResize = requestAnimationFrame(() => syncPhotoStageUi());
       });
     }
+    ensureStageEscListener();
     const drop = $('stkFileList');
     if (drop) {
       drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); });
@@ -1854,6 +2943,13 @@ const StickerUI = (() => {
     init,
     pickFiles,
     addFiles,
+    importBuffer,
+    openStagedPicker,
+    closeStagedPicker,
+    importFromFitStaged,
+    importAllFromFitStaged,
+    importFromTripGpx,
+    refreshStagedBadge,
     openDbPicker,
     closeDbPicker,
     searchDbActivities,
@@ -1867,6 +2963,9 @@ const StickerUI = (() => {
     restoreElevation,
     setEleOverride,
     clearEleOverrides,
+    setExtraField,
+    setLocationStyle,
+    resolveLocationNow,
     setPreset,
     setBrand,
     setFont,
@@ -1890,18 +2989,35 @@ const StickerUI = (() => {
     resetTransform,
     toggleFlag,
     toggleMetric,
+    toggleMetricsCollapse,
     toggleCp,
     addCpAt,
+    renameCp,
+    startRenameCp,
+    commitRenameCp,
+    cancelRenameCp,
     removeCp,
+    setCpCursorIdx,
+    onCpSliderInput,
+    setCpKm,
     setBgPreview,
     pickPreviewBg,
     toggleWidePreview,
+    toggleStageFullscreen,
     exportPng,
     exportComposedPhoto,
     copyComposedPhoto,
     copyPng,
     ensureVisible,
-    relang: () => renderAll(false),
+    relang: () => {
+      const item = getActive();
+      if (cfg.preset === 'locationStamp' && item && item._geoResolved && item._geoLang !== langCode() && !isStandaloneMode()) {
+        const byStyle = ensureLocByStyle(item);
+        const cur = byStyle[normalizeLocationStyle(cfg.locationStyle)];
+        if (!cur?.dirty) maybeAutoResolveLocation(item, true);
+      }
+      renderAll(false);
+    },
   };
 })();
 

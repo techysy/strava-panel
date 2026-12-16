@@ -6,6 +6,22 @@
 
 ---
 
+## 3.2.0 (2026-12-16)
+
+> 透明贴图独立版与移动端适配、Strava 新版式与逆地理编码、自定义配色、FIT 撤销/暂存直通与 CP 全量重命名。
+
+### 更新点
+- `sticker-web/` & `scripts/sync-sticker-web.mjs`：独立纯静态透明贴图工作室与移动端/iPad/Safari 触控手势、全屏预览/地图全屏及分享导出适配；补全 `fit_cropDone`、横屏 `.stk-tune-sliders` 单列自适应及触控热区/16px 防缩放规则。
+- `www/sticker.js` & `www/sticker-ui.js` & `www/index.html`：新增 `rightRail` / `tempPill` / `timePill` / `locationStamp` 版式与 `avgTemp` 指标、自定义十六进制配色、全屏预览、指标区折叠持久化、中间 CP 定位（滑块/里程/地图/迷你海拔）及全部 CP 点（起/终/中/内置）原地重命名，并补齐主版手机竖屏适配与 `onpointerdown` 防失焦竞态。
+- `server/app.js` & `desktop/`：新增 `/api/sticker/reverse-geocode`（多源逆地理编码与 FIFO 200 条缓存上限），`desktop/main.js` & `preload.js` 补充 `win-exit-fullscreen` 桌面全屏退出，更新各端应用图标。
+- `www/fit-ui.js` & `www/trackmap.js`：FIT 裁剪/拆分全链路撤销（50 步、`Ctrl+Z`/`Cmd+Z` 安全边界）与暂存区直通透明贴图；强化 `TrackMap` 全屏退出重建与 `Esc` 捕获拦截。
+
+### 验证
+- `sticker-selftest` 472 / `ui-selftest` 176 / `gpx-selftest` 52 / `fit-selftest` 191 全绿；`sync-sticker-web.mjs` 8 个共享静态文件 SHA-256 校验一致。
+- 无头 Edge（Playwright）完成 `www/` 与 `sticker-web/` 桌面端 E2E（CP 起/终/中/内置重命名、取消/空白保护）及 `390×844` / `844×390` / `768×1024` 移动端适配审计（零横向溢出、触控热区 >=24px）。
+
+---
+
 ## 3.1.1 (2026-12-02)
 
 > 透明贴图工作台并排重构、照片/贴图严格比例锁定与合成照片直接导出/复制。

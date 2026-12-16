@@ -1992,6 +1992,8 @@ ${trkpts}
     const sport = sportMap[sportCode] || '';
     const calories = (sess?.data?.[11] != null && Number.isFinite(sess.data[11]) && sess.data[11] > 0)
       ? Math.round(sess.data[11]) : null;
+    const avgTemp = (sess?.data?.[57] != null && Number.isFinite(sess.data[57]))
+      ? sess.data[57] : null;
     const sportName = (typeof courseMsg?.data?.[5] === 'string' && courseMsg.data[5].trim())
       ? courseMsg.data[5].trim()
       : (typeof sportMsg?.data?.[3] === 'string' ? sportMsg.data[3].trim() : '');
@@ -2060,7 +2062,7 @@ ${trkpts}
         temp: d[REC.temperature] != null ? d[REC.temperature] : null,
       });
     }
-    return { pts, sport, sportName, calories, coursePoints };
+    return { pts, sport, sportName, calories, avgTemp, coursePoints };
   }
 
   return {

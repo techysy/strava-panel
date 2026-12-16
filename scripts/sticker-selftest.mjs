@@ -76,6 +76,7 @@ function makeCanvasStub() {
     save() {}, restore() {},
     scale(sx, sy) { ops.push({ op: 'scale', sx, sy }); },
     translate(tx, ty) { ops.push({ op: 'translate', tx, ty }); },
+    rotate() {},
     beginPath() {}, closePath() {}, moveTo() {}, lineTo() {}, arc() {}, arcTo() {},
     setLineDash() {},
     measureText(s) { return { width: String(s || '').length * 10 }; },
@@ -259,6 +260,22 @@ console.log('# Sticker selftest');
   ok(cTrack.cps.length === 2, '提取 FIT course_point 标记点', cTrack.cps.map(c => c.name));
   const cStats = Sticker.computeStats(cTrack, 0, 1);
   ok(cStats.cps.length === 1 && cStats.cps[0].name === 'Summit CP', '默认启用 summit 打卡点、静默 left 转向提示', cStats.cps);
+
+  // 按里程定位中间 CP 下标 + 多中间 CP 排序与贴图渲染
+  const midIdx = Sticker.indexAtSegKm(rt, 0, 3, 1.11, Sticker.computeStats(rt, 0, 3).cumKmAt);
+  ok(midIdx === 1, 'indexAtSegKm 按 1.11km 精准命中中间轨迹点下标 1', midIdx);
+  const cropMidIdx = Sticker.indexAtSegKm(rt, 1, 3, 1.11);
+  ok(cropMidIdx === 2, '裁切段 [1..3] 内按相对 1.11km 精准命中点下标 2', cropMidIdx);
+
+  rt.cps.push({ id: 'cp-mid', idx: 1, lat: rt.pts[1].lat, lon: rt.pts[1].lon, ele: rt.pts[1].ele, name: '半程水站', type: 'generic', enabled: true, manual: true });
+  rt.cps.push({ id: 'cp-end', idx: 3, lat: rt.pts[3].lat, lon: rt.pts[3].lon, ele: rt.pts[3].ele, name: '终点折返', type: 'generic', enabled: true, manual: true });
+  rt.cps.sort((a, b) => a.idx - b.idx);
+  const fullWithMid = Sticker.computeStats(rt, 0, 3);
+  ok(fullWithMid.cps.length === 4 && fullWithMid.cps[1].name === '半程水站' && near(fullWithMid.cps[1].segKm, 1.11, 0.05), '中间 CP 点按轨迹序排列且里程计算准确', fullWithMid.cps.map(c => [c.name, c.segKm]));
+  const cvMultiCp = makeCanvasStub();
+  Sticker.renderCanvas(cvMultiCp, rt, fullWithMid, { preset: 'climb', showCps: true });
+  const multiTexts = cvMultiCp._ops.filter(o => o.op === 'text').map(o => o.txt);
+  ok(multiTexts.some(s => s.includes('半程水站')) && multiTexts.some(s => s.includes('CP2 垭口')), '贴图同时渲染多个中间 CP 与已有打卡点标注', multiTexts);
 }
 
 // ---- 5. 骑行库 DB 关联、CO2 减排、9 套版式、字体与三色 Logo、闭环起终点防重合 ----
@@ -290,8 +307,9 @@ console.log('# Sticker selftest');
 
   // 全部 17 套版式 + 14 套字体 + 三色品牌 + 闭环起终点 + 多画幅/中英/无轨迹渲染无报错
   const legacyPresets = ['classic', 'pills', 'dotted', 'receipt', 'routeOnly', 'split', 'bar', 'climb', 'badge'];
+  const newStravaPresets = ['rightRail', 'tempPill', 'timePill', 'locationStamp'];
   const legacyFonts = ['sans', 'sport', 'display', 'serif', 'mono'];
-  ok(Sticker.PRESETS.length === 17 && legacyPresets.every(id => Sticker.PRESETS.some(p => p.id === id)), '17 套版式就绪且兼容原 9 个 preset id', Sticker.PRESETS.map(p => p.id));
+  ok(Sticker.PRESETS.length === 21 && legacyPresets.every(id => Sticker.PRESETS.some(p => p.id === id)) && newStravaPresets.every(id => Sticker.PRESETS.some(p => p.id === id)), '21 套版式就绪且兼容原 9 个 preset id 并含 Strava 4 款新样式', Sticker.PRESETS.map(p => p.id));
   ok(Sticker.FONTS.length === 14 && legacyFonts.every(id => Sticker.FONTS.some(f => f.id === id)), '14 套字体就绪且兼容原 5 个 font id', Sticker.FONTS.map(f => f.id));
   ok(Sticker.FONTS.every(f => f.family && f.sample && f.zh && f.en && f.w), '14 套字体均含完整字体栈、样本与中英名称');
   ok(Sticker.BRAND_STYLES.length === 5, '三色 Strava 品牌就绪');
@@ -330,14 +348,14 @@ console.log('# Sticker selftest');
       }
     }
   }
-  ok(matrixFail === 0, '17 套版式 × 6 画幅 × 3 主题 × 中英 × 有无轨迹全组合渲染零报错 (1224 组)', matrixFail);
+  ok(matrixFail === 0, '21 套版式 × 6 画幅 × 3 主题 × 中英 × 有无轨迹全组合渲染零报错 (1512 组)', matrixFail);
 
   // 多种运动类型（跑步/徒步/游泳）图标与斜体/极细字重指令生效
   const ctxCalls = [];
   const probeCanvas = {
     width: 0, height: 0,
     getContext: () => ({
-      clearRect() {}, save() {}, restore() {}, scale() {}, translate() {},
+      clearRect() {}, save() {}, restore() {}, scale() {}, translate() {}, rotate() {},
       beginPath() {}, closePath() {}, moveTo() {}, lineTo() {}, arc() {}, arcTo() {},
       setLineDash() {}, measureText: s => ({ width: String(s || '').length * 10 }),
       stroke() {}, fill() {}, createLinearGradient: () => ({ addColorStop() {} }),
@@ -513,7 +531,7 @@ console.log('# Sticker selftest');
       get fillStyle() { return this._fill; },
       set shadowColor(v) { this._shadow = v; },
       get shadowColor() { return this._shadow; },
-      clearRect() {}, save() {}, restore() {}, scale() {}, translate() {},
+      clearRect() {}, save() {}, restore() {}, scale() {}, translate() {}, rotate() {},
       beginPath() {}, closePath() {}, moveTo() {}, lineTo() {}, arc() {}, arcTo() {},
       setLineDash() {}, measureText: s => ({ width: String(s || '').length * 10 }),
       stroke() { strokes.push(this._stroke); shadows.push(this._shadow); },
@@ -543,7 +561,7 @@ console.log('# Sticker selftest');
     Sticker.renderCanvas(cv, colorTrack, colorSt, { preset: p.id, routeColor: '8b5cf6', textTheme: 'light' });
     if (!cv.strokes.some(s => String(s).toLowerCase() === '#8b5cf6')) customAllOk = false;
   }
-  ok(customAllOk, '全部 17 套版式均真实应用自定义十六进制轨迹色 (#8b5cf6)');
+  ok(customAllOk, '全部 21 套版式均真实应用自定义十六进制轨迹/强调色 (#8b5cf6)');
 
   // 3 位简写色值渲染 + climb 剖面渐变成对生效
   const cvClimbCustom = makeColorSpyCanvas();
@@ -602,6 +620,90 @@ console.log('# Sticker selftest');
   ok(near(vc.cx, 0.5, 0.03) && near(vc.cy, 0.25, 0.03), '偏上绘制内容测得真实视觉垂直中心 (~0.25)', vc);
   const snVis = Sticker.snapDragCenter(0.5, 19.2, 1.8, 1.8, false, 0, 20.0);
   ok(snVis.x === 0 && snVis.y === 20 && snVis.snapX && snVis.snapY, '按视觉中心目标偏移(+20%)准确磁吸垂直居中', snVis);
+
+  // ---- 9. Strava 新版贴纸样式（右侧竖排/温度胶囊/开始时间胶囊/地点印章）+ 温度解析 ----
+  const tempXml = `<?xml version="1.0" encoding="UTF-8"?>
+  <gpx version="1.1"><trk><name>南华镇骑行</name><trkseg>
+    <trkpt lat="30.000" lon="120.000"><ele>100</ele><time>2026-12-09T06:55:00Z</time><extensions><gpxtpx:TrackPointExtension><gpxtpx:atemp>10</gpxtpx:atemp></gpxtpx:TrackPointExtension></extensions></trkpt>
+    <trkpt lat="30.010" lon="120.010"><ele>120</ele><time>2026-12-09T07:10:00Z</time><extensions><gpxtpx:TrackPointExtension><gpxtpx:atemp>10</gpxtpx:atemp></gpxtpx:TrackPointExtension></extensions></trkpt>
+  </trkseg></trk></gpx>`;
+  const tempTrack = Sticker.parseGpxTrack(tempXml, 'temp.gpx', GPX);
+  ok(tempTrack.hasTemp === true, 'GPX <gpxtpx:atemp> 温度解析成功');
+  const tempSt = Sticker.computeStats(tempTrack, 0, 1);
+  ok(tempSt.avgTempC === 10, '统计均温 = 10°C', tempSt.avgTempC);
+  const mTempC = Sticker.formatMetric('avgTemp', tempSt, { unit: 'metric' });
+  const mTempF = Sticker.formatMetric('avgTemp', tempSt, { unit: 'imperial' });
+  ok(mTempC?.text === '10 °C' && mTempF?.text === '50 °F', 'avgTemp 指标公英制 (°C / °F) 正确', { mTempC, mTempF });
+
+  const cvTempPill = makeCanvasStub();
+  Sticker.renderCanvas(cvTempPill, tempTrack, tempSt, { preset: 'tempPill', unit: 'metric' });
+  const tpTexts = cvTempPill._ops.filter(o => o.op === 'text').map(o => o.txt);
+  ok(tpTexts.includes('10 °C'), 'tempPill 渲染胶囊温度 10 °C', tpTexts);
+
+  const cvTimePill = makeCanvasStub();
+  Sticker.renderCanvas(cvTimePill, tempTrack, tempSt, { preset: 'timePill', lang: 'zh', startTimeText: '14:55' });
+  const tmTexts = cvTimePill._ops.filter(o => o.op === 'text').map(o => o.txt);
+  ok(tmTexts.includes('开始时间') && tmTexts.includes('14:55'), 'timePill 渲染开始时间标签与 14:55', tmTexts);
+
+  const cvLoc = makeCanvasStub();
+  Sticker.renderCanvas(cvLoc, tempTrack, tempSt, { preset: 'locationStamp', locationName: '南华镇', locationRegion: '中国' });
+  const locTexts = cvLoc._ops.filter(o => o.op === 'text').map(o => o.txt);
+  ok(locTexts.includes('南华镇') && locTexts.includes('中国'), 'locationStamp 渲染地点 南华镇 与地区 中国', locTexts);
+
+  const cvLocRegionCity = makeCanvasStub();
+  Sticker.renderCanvas(cvLocRegionCity, tempTrack, tempSt, { preset: 'locationStamp', locationName: '成都市', locationRegion: '中国 · 四川省' });
+  const locRcTexts = cvLocRegionCity._ops.filter(o => o.op === 'text').map(o => o.txt);
+  ok(locRcTexts.includes('成都市') && locRcTexts.includes('中国 · 四川省'), 'locationStamp 支持地区+城市组合 (成都市 / 中国 · 四川省)', locRcTexts);
+
+  const cvLocStreet = makeCanvasStub();
+  Sticker.renderCanvas(cvLocStreet, tempTrack, tempSt, { preset: 'locationStamp', locationName: '梨花街', locationRegion: '成都市', brandStyle: 'none' });
+  const locStTexts = cvLocStreet._ops.filter(o => o.op === 'text').map(o => o.txt);
+  ok(locStTexts.includes('梨花街') && locStTexts.includes('成都市'), 'locationStamp 支持城市+街道组合 (梨花街 / 成都市) 且无品牌标时正常绘制', locStTexts);
+
+  let rightRailRotated = false;
+  const rotCanvas = {
+    width: 0, height: 0,
+    getContext: () => ({
+      clearRect() {}, save() {}, restore() {}, scale() {}, translate() {},
+      rotate(rad) { if (Math.abs(rad + Math.PI / 2) < 0.01) rightRailRotated = true; },
+      beginPath() {}, closePath() {}, moveTo() {}, lineTo() {}, arc() {}, arcTo() {},
+      setLineDash() {}, measureText: s => ({ width: String(s || '').length * 10 }),
+      stroke() {}, fill() {}, createLinearGradient: () => ({ addColorStop() {} }),
+      fillText() {}, strokeText() {},
+    }),
+  };
+  Sticker.renderCanvas(rotCanvas, tempTrack, tempSt, { preset: 'rightRail', showRoute: true });
+  ok(rightRailRotated, 'rightRail 版式执行 -90° 竖排旋转绘制右侧指标条');
+
+  // ---- 10. 官方 Strava 运动图标 Path2D 矢量渲染测试 ----
+  const prevPath2D = globalThis.Path2D;
+  try {
+    globalThis.Path2D = class MockPath2D {
+      constructor(d) { this.d = d; }
+    };
+    for (const sp of ['cycling', 'running', 'walking', 'hiking', 'swimming', 'workout']) {
+      const filledPaths = [];
+      const cvSp = {
+        width: 0, height: 0,
+        getContext: () => ({
+          clearRect() {}, save() {}, restore() {}, scale() {}, translate() {}, rotate() {},
+          beginPath() {}, closePath() {}, moveTo() {}, lineTo() {}, arc() {}, arcTo() {},
+          setLineDash() {}, measureText: s => ({ width: String(s || '').length * 10 }),
+          stroke() {},
+          fill(arg) { if (arg && typeof arg.d === 'string') filledPaths.push(arg.d); },
+          createLinearGradient: () => ({ addColorStop() {} }),
+          fillText() {}, strokeText() {},
+        }),
+      };
+      Sticker.renderCanvas(cvSp, { ...tempTrack, sport: sp }, tempSt, { preset: 'tempPill', unit: 'metric' });
+      const expectedPaths = sp === 'workout' ? 3 : 1;
+      // Strava brand mark calls fill(Path2D) 2 times; sport glyph adds expectedPaths
+      ok(filledPaths.length >= 2 + expectedPaths, `Path2D 渲染 ${sp} 官方运动图标 (${filledPaths.length} 条路径)`, filledPaths.length);
+    }
+  } finally {
+    if (prevPath2D === undefined) delete globalThis.Path2D;
+    else globalThis.Path2D = prevPath2D;
+  }
 }
 
 console.log(`\n=== ${pass} 通过 / ${fail} 失败 ===`);

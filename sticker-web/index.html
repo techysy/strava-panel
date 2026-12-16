@@ -84,6 +84,7 @@
               <button type="button" class="stk-pill" data-stk-bg="photo" onclick="StickerUI.setBgPreview('photo')" data-i18n="stk_bgPhoto">选照片试贴</button>
               <button type="button" class="stk-pill" id="stkChangePhotoBtn" style="display:none" onclick="StickerUI.pickPreviewBg()" data-i18n="stk_changePhoto">换照片</button>
               <button type="button" class="stk-pill" id="stkWideBtn" onclick="StickerUI.toggleWidePreview()" data-i18n="stk_wideOn">加宽画布</button>
+              <button type="button" class="stk-pill" id="stkFullPreviewBtn" onclick="StickerUI.toggleStageFullscreen()" data-i18n="stk_fullPreviewOn">全屏预览</button>
               <button type="button" class="stk-pill stk-collapse-btn" id="stkPreviewFoldBtn" onclick="toggleMobilePreviewFold()" data-i18n="stk_foldPreview">收起预览</button>
             </div>
           </div>
@@ -235,6 +236,23 @@
                 <span class="stk-lbl" data-i18n="stk_nameLbl">标题</span>
                 <input type="text" id="stkTitleInput" class="fo-name" style="flex:1;min-width:140px;max-width:none" oninput="StickerUI.setTitle(this.value)" data-i18n-ph="stk_titlePh" placeholder="赛段/活动标题（可留空）">
               </div>
+              <div class="stk-ctrl-row stk-extra-row" id="stkExtraFieldRow" style="display:none">
+                <span class="stk-lbl" data-i18n="stk_extraLbl">样式参数</span>
+                <span class="stk-extra-grp" id="stkExtraTempBox" style="display:none">
+                  <label class="stk-ele-field"><span data-i18n="stk_extraTemp">温度 (°C)</span><input type="number" id="stkTempInput" step="1" oninput="StickerUI.setExtraField('temp', this.value)" placeholder="-"></label>
+                </span>
+                <span class="stk-extra-grp" id="stkExtraTimeBox" style="display:none">
+                  <label class="stk-ele-field"><span data-i18n="stk_extraStartTime">开始时间</span><input type="text" id="stkStartTimeInput" class="fo-name" style="width:92px;min-width:0" maxlength="10" oninput="StickerUI.setExtraField('startTime', this.value)" placeholder="14:55"></label>
+                </span>
+                <span class="stk-extra-grp" id="stkExtraLocBox" style="display:none">
+                  <div class="stk-pills stk-loc-styles">
+                    <button type="button" class="stk-pill on" data-stk-locstyle="regionCity" onclick="StickerUI.setLocationStyle('regionCity')" data-i18n="stk_locStyleRegionCity">地区 + 城市</button>
+                    <button type="button" class="stk-pill" data-stk-locstyle="cityStreet" onclick="StickerUI.setLocationStyle('cityStreet')" data-i18n="stk_locStyleCityStreet">城市 + 街道</button>
+                  </div>
+                  <input type="text" id="stkLocNameInput" class="fo-name" style="flex:1;min-width:110px" oninput="StickerUI.setExtraField('locationName', this.value)" data-i18n-ph="stk_locNamePh" placeholder="地点（如 南华镇）">
+                  <input type="text" id="stkLocRegionInput" class="fo-name" style="width:118px;min-width:86px" oninput="StickerUI.setExtraField('locationRegion', this.value)" data-i18n-ph="stk_locRegionPh" placeholder="国家/地区">
+                </span>
+              </div>
               <div class="stk-ctrl-row">
                 <span class="stk-lbl" data-i18n="stk_elemsLbl">显示项</span>
                 <label class="fo-lb"><input type="checkbox" id="stkShowRoute" checked onchange="StickerUI.toggleFlag('showRoute', this.checked)"><span data-i18n="stk_showRoute">轨迹</span></label>
@@ -302,22 +320,29 @@
               </div>
             </div>
             <div id="stkMetricsCard" style="margin-bottom:10px;padding-top:10px;border-top:1px solid var(--border-subtle)">
-              <div class="stk-card-head" style="margin-bottom:4px">
+              <div class="stk-card-head stk-metrics-head" style="margin-bottom:4px" onclick="StickerUI.toggleMetricsCollapse()">
                 <span class="fo-t"><svg class="ic" aria-hidden="true"><use href="#i-chart"/></svg><span data-i18n="stk_metrics">展示指标（实时重算）</span></span>
+                <span class="stk-metrics-sum" id="stkMetricsSummary"></span>
                 <span class="stk-cal-tag" id="stkEleCalibTag" style="display:none"></span>
+                <button type="button" class="stk-pill stk-fold-btn" id="stkMetricsToggleBtn" aria-expanded="true" onclick="event.stopPropagation();StickerUI.toggleMetricsCollapse()">
+                  <span id="stkMetricsToggleText" data-i18n="stk_metricsCollapse">收起</span>
+                  <svg class="stk-fold-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+                </button>
               </div>
-              <div class="stk-mchips" id="stkMetricChecks"></div>
-              <div class="stk-ele-bar" id="stkEleOverrideBar">
-                <span class="stk-ele-lbl" data-i18n="stk_eleQuickLbl">爬升校准</span>
-                <label class="stk-ele-field">
-                  <span data-i18n="stk_eleGainIn">累计爬升 (m)</span>
-                  <input type="number" id="stkGainInput" min="0" step="1" oninput="StickerUI.setEleOverride('gain', this.value)" placeholder="-">
-                </label>
-                <label class="stk-ele-field">
-                  <span data-i18n="stk_maxEleIn">最高海拔 (m)</span>
-                  <input type="number" id="stkMaxEleInput" step="1" oninput="StickerUI.setEleOverride('maxEle', this.value)" placeholder="-">
-                </label>
-                <button type="button" class="btn btn-sm" id="stkEleClearOverrideBtn" onclick="StickerUI.clearEleOverrides()" style="display:none" data-i18n="stk_eleOverrideReset">还原</button>
+              <div id="stkMetricsBody">
+                <div class="stk-mchips" id="stkMetricChecks"></div>
+                <div class="stk-ele-bar" id="stkEleOverrideBar">
+                  <span class="stk-ele-lbl" data-i18n="stk_eleQuickLbl">爬升校准</span>
+                  <label class="stk-ele-field">
+                    <span data-i18n="stk_eleGainIn">累计爬升 (m)</span>
+                    <input type="number" id="stkGainInput" min="0" step="1" oninput="StickerUI.setEleOverride('gain', this.value)" placeholder="-">
+                  </label>
+                  <label class="stk-ele-field">
+                    <span data-i18n="stk_maxEleIn">最高海拔 (m)</span>
+                    <input type="number" id="stkMaxEleInput" step="1" oninput="StickerUI.setEleOverride('maxEle', this.value)" placeholder="-">
+                  </label>
+                  <button type="button" class="btn btn-sm" id="stkEleClearOverrideBtn" onclick="StickerUI.clearEleOverrides()" style="display:none" data-i18n="stk_eleOverrideReset">还原</button>
+                </div>
               </div>
             </div>
             <div id="stkCpCard" style="padding-top:10px;border-top:1px solid var(--border-subtle)">
@@ -325,8 +350,21 @@
                 <span class="fo-t"><svg class="ic" aria-hidden="true"><use href="#i-mountain"/></svg><span data-i18n="stk_cpCard">路书 CP 打卡点</span> <span class="tt" id="stkCpCount"></span></span>
               </div>
               <div class="stk-mchips" id="stkCpList"></div>
+              <div class="stk-cp-loc" id="stkCpLoc">
+                <div class="stk-cp-loc-top">
+                  <span class="stk-cp-loc-lbl" data-i18n="stk_cpPos">打卡点定位</span>
+                  <span class="stk-cp-loc-meta" id="stkCpCursorMeta">-</span>
+                  <label class="stk-cp-km-wrap">
+                    <input type="number" id="stkCpKmInput" min="0" step="0.1" value="0" oninput="StickerUI.setCpKm(this.value, true)" onchange="StickerUI.setCpKm(this.value, false)" onkeydown="if(event.key==='Enter'){event.preventDefault();StickerUI.setCpKm(this.value, false);}" aria-label="CP distance">
+                    <span id="stkCpKmUnit">km</span>
+                  </label>
+                </div>
+                <input type="range" id="stkCpPosRange" class="stk-cp-range" min="0" max="1" value="0" oninput="StickerUI.onCpSliderInput(this.value)" aria-label="checkpoint position">
+                <div class="tt stk-cp-hint" data-i18n="stk_cpPickHint">拖动滑块、输入里程，或点击上方地图轨迹 / 海拔图定位后添加中间 CP</div>
+              </div>
               <div class="stk-cp-add">
-                <input type="text" id="stkCpName" class="fo-name" style="min-width:110px;max-width:170px" data-i18n-ph="stk_cpPh" placeholder="补给点/垭口名">
+                <input type="text" id="stkCpName" class="fo-name" style="min-width:110px;max-width:170px" data-i18n-ph="stk_cpPh" placeholder="补给点/垭口/起终点名" onkeydown="if(event.key==='Enter'){event.preventDefault();StickerUI.addCpAt('cursor');}">
+                <button type="button" class="btn btn-sm primary" id="stkCpAddCurBtn" onclick="StickerUI.addCpAt('cursor')" data-i18n="stk_cpAddCur">+ 添加此处 CP</button>
                 <button type="button" class="btn btn-sm" onclick="StickerUI.addCpAt('start')" data-i18n="stk_cpAddS">+ 标起点 S</button>
                 <button type="button" class="btn btn-sm" onclick="StickerUI.addCpAt('end')" data-i18n="stk_cpAddE">+ 标终点 E</button>
               </div>

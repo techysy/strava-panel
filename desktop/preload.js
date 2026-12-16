@@ -16,3 +16,7 @@ contextBridge.exposeInMainWorld('stravaUpdater', {
     return () => ipcRenderer.removeListener('update:state', listener);
   },
 });
+
+contextBridge.exposeInMainWorld('stravaDesktop', {
+  exitOsFullscreen: () => ipcRenderer.send('win-exit-fullscreen'),
+});

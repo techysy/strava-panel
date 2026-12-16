@@ -1,17 +1,12 @@
 #!/usr/bin/env python3
-"""生成 Strava Panel 全平台应用图标 — 按 Strava 官方徽标矢量绘制.
+"""生成 Strava Panel 全平台应用图标 — 极简方案 6（橙底四角取景 + 运动轨迹）.
 
-徽标路径数据：simple-icons 收录的 Strava 官方 logomark（viewBox 0 0 24 24，
-上左大 echelon + 右下小 echelon，与 www/favicon.svg、面板 header logo 同源），
-按官方 App 图标风格绘制：Strava 橙 (#FC5200) 圆角方块 + 白色 echelon。
-矢量绘制，任意分辨率无损，不依赖位图源。
+设计语言（与 www/favicon.svg、面板 header logo 同源）：
+  - 活力橙渐变圆角底板（#FF7A3D -> #F24400，22% 圆角，四角透明）
+  - 极简四角取景括号（半透高光白，圆角拐角）
+  - 加粗纯白运动轨迹弧线 + 翡翠绿起点圆点（#10B981 + 白描边）
 
 用法：python3 scripts/generate-icons.py
-产出：
-  fnOS:    fnos-packaging/ICON.PNG(64) fnos-packaging/ICON_256.PNG(256)
-         fnos-packaging/app/ui/images/icon_{64,128,256}.png
-  desktop: desktop/icon.png(512) desktop/icon.ico(16-256 多尺寸)
-  cli:     cli/src/tray/icon.png(64) cli/src/tray/icon.ico(16-256 多尺寸)
 """
 from pathlib import Path
 
@@ -19,47 +14,110 @@ from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parent.parent
 
-# 官方 echelon 路径（simple-icons Strava, viewBox 0 0 24 24, 已展开为多边形顶点）
-PEAK_MAIN = [  # 上左大 echelon
-    (10.463, 8.229), (13.299, 13.827), (17.471, 13.827),
-    (10.463, 0), (3.463, 13.828), (7.632, 13.828),
-]
-PEAK_SUB = [   # 右下小 echelon
-    (15.387, 17.944), (13.298, 13.828), (10.233, 13.828),
-    (15.387, 24), (20.537, 13.828), (17.471, 13.828),
-]
-SRC_W, SRC_H = 24.0, 24.0
-SRC_X, SRC_Y = 0.0, 0.0
-
-ORANGE = (252, 82, 0, 255)        # Strava 官方橙 #FC5200（与 favicon/header 一致）
+ORANGE_TOP = (255, 122, 61)
+ORANGE_BOT = (242, 68, 0)
+GREEN = (16, 185, 129, 255)
 WHITE = (255, 255, 255, 255)
-WHITE_SUB = WHITE                 # 官方 logomark 单色，两 echelon 同为实白
+BRACKET_WHITE = (255, 255, 255, 174)
 TRANSPARENT = (0, 0, 0, 0)
-
-# 圆角半径比例（fnOS/桌面 App 图标常规观感，对齐 macOS/Windows 现代风格）
 CORNER_RATIO = 0.22
 
 
-def draw_icon(size: int) -> Image.Image:
-    """绘制 size×size 的 Strava Panel 图标（橙色圆角方块 + 白色 echelon）."""
-    img = Image.new("RGBA", (size, size), TRANSPARENT)
-    d = ImageDraw.Draw(img)
-    radius = round(size * CORNER_RATIO)
-    d.rounded_rectangle([0, 0, size - 1, size - 1], radius=radius, fill=ORANGE)
+def _lerp(c1, c2, t):
+    return tuple(round(a + (b - a) * t) for a, b in zip(c1, c2))
 
-    # 徽标在方块中的安全区：居中留白，徽标(正方形源)占高 ~62%
-    box_h = size * 0.62
-    box_w = SRC_W / SRC_H * box_h
-    x0 = (size - box_w) / 2
-    y0 = (size - box_h) / 2
 
-    def scale(pt):
-        return (x0 + pt[0] / SRC_W * box_w, y0 + pt[1] / SRC_H * box_h)
+def _cubic_bezier(p0, p1, p2, p3, steps=72):
+    pts = []
+    for i in range(steps + 1):
+        t = i / steps
+        u = 1.0 - t
+        x = (u**3) * p0[0] + 3 * (u**2) * t * p1[0] + 3 * u * (t**2) * p2[0] + (t**3) * p3[0]
+        y = (u**3) * p0[1] + 3 * (u**2) * t * p1[1] + 3 * u * (t**2) * p2[1] + (t**3) * p3[1]
+        pts.append((x, y))
+    return pts
 
-    # 次峰先画（在主峰下层,主峰覆盖其上部)
-    d.polygon([scale(p) for p in PEAK_SUB], fill=WHITE_SUB)
-    d.polygon([scale(p) for p in PEAK_MAIN], fill=WHITE)
-    return img
+
+def _quad_bezier(p0, p1, p2, steps=24):
+    pts = []
+    for i in range(steps + 1):
+        t = i / steps
+        u = 1.0 - t
+        x = (u**2) * p0[0] + 2 * u * t * p1[0] + (t**2) * p2[0]
+        y = (u**2) * p0[1] + 2 * u * t * p1[1] + (t**2) * p2[1]
+        pts.append((x, y))
+    return pts
+
+
+def _draw_thick_polyline(layer: Image.Image, pts, width: float, color):
+    d = ImageDraw.Draw(layer)
+    r = width / 2.0
+    for i in range(len(pts) - 1):
+        d.line([pts[i], pts[i + 1]], fill=color, width=round(width))
+    for x, y in pts:
+        d.ellipse([x - r, y - r, x + r, y + r], fill=color)
+
+
+def _draw_orange_squircle_bg(sz: int) -> Image.Image:
+    bg = Image.new("RGBA", (sz, sz), TRANSPARENT)
+    g = 128
+    grad = Image.new("RGBA", (g, g))
+    px = grad.load()
+    for y in range(g):
+        for x in range(g):
+            t = (x + y) / (2.0 * (g - 1))
+            px[x, y] = (*_lerp(ORANGE_TOP, ORANGE_BOT, t), 255)
+    bg_grad = grad.resize((sz, sz), Image.BILINEAR)
+
+    mask = Image.new("L", (sz, sz), 0)
+    md = ImageDraw.Draw(mask)
+    radius = round(sz * CORNER_RATIO)
+    md.rounded_rectangle([0, 0, sz - 1, sz - 1], radius=radius, fill=255)
+    bg.paste(bg_grad, (0, 0), mask)
+    return bg
+
+
+def draw_icon(size: int = 512) -> Image.Image:
+    """绘制 size×size 方案 6 极简图标（2048px 超采样抗锯齿）."""
+    ss = max(1024, size * 2)
+    sc = ss / 200.0
+    S = lambda x, y: (x * sc, y * sc)
+
+    canvas = _draw_orange_squircle_bg(ss)
+
+    # 1) 四角取景括号（半透明白色，圆角）
+    brackets_layer = Image.new("RGBA", (ss, ss), TRANSPARENT)
+    bw = 11.5 * sc
+    corners = [
+        # 左上
+        [S(38, 66), S(38, 48)] + _quad_bezier(S(38, 48), S(38, 38), S(48, 38))[1:] + [S(66, 38)],
+        # 右上
+        [S(134, 38), S(152, 38)] + _quad_bezier(S(152, 38), S(162, 38), S(162, 48))[1:] + [S(162, 66)],
+        # 右下
+        [S(162, 134), S(162, 152)] + _quad_bezier(S(162, 152), S(162, 162), S(152, 162))[1:] + [S(134, 162)],
+        # 左下
+        [S(66, 162), S(48, 162)] + _quad_bezier(S(48, 162), S(38, 162), S(38, 152))[1:] + [S(38, 134)],
+    ]
+    for pts in corners:
+        _draw_thick_polyline(brackets_layer, pts, bw, BRACKET_WHITE)
+    canvas = Image.alpha_composite(canvas, brackets_layer)
+
+    # 2) 加粗纯白运动轨迹弧线
+    route_layer = Image.new("RGBA", (ss, ss), TRANSPARENT)
+    c1 = _cubic_bezier(S(54, 126), S(72, 86), S(94, 112), S(112, 78))
+    c2 = _cubic_bezier(S(112, 78), S(124, 56), S(138, 64), S(148, 82))
+    _draw_thick_polyline(route_layer, c1 + c2[1:], 16.5 * sc, WHITE)
+
+    # 3) 翡翠绿起点圆点（带白外环）
+    rd = ImageDraw.Draw(route_layer)
+    sx, sy = S(54, 126)
+    r_out = 14.5 * sc
+    r_in = 10.5 * sc
+    rd.ellipse([sx - r_out, sy - r_out, sx + r_out, sy + r_out], fill=WHITE)
+    rd.ellipse([sx - r_in, sy - r_in, sx + r_in, sy + r_in], fill=GREEN)
+
+    canvas = Image.alpha_composite(canvas, route_layer)
+    return canvas.resize((size, size), Image.LANCZOS)
 
 
 def save_ico(img: Image.Image, path: Path):
@@ -76,10 +134,8 @@ def save_png(img: Image.Image, path: Path):
 
 
 def main():
-    # 高分辨率母版 → 各尺寸 LANCZOS 缩
     master = draw_icon(512)
 
-    # fnOS 应用图标
     for s, rel in [
         (64, "fnos-packaging/ICON.PNG"),
         (256, "fnos-packaging/ICON_256.PNG"),
@@ -89,7 +145,6 @@ def main():
     ]:
         save_png(master.resize((s, s), Image.LANCZOS), ROOT / rel)
 
-    # desktop / cli 壳图标
     save_png(master, ROOT / "desktop" / "icon.png")
     save_ico(master, ROOT / "desktop" / "icon.ico")
     save_png(master.resize((64, 64), Image.LANCZOS), ROOT / "cli" / "src" / "tray" / "icon.png")

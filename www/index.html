@@ -106,7 +106,7 @@ html[data-theme="dark"] .nav button.active{box-shadow:none;outline:1px solid var
 .view{display:none}
 .view.active{display:flex;flex-direction:column;min-height:calc(100vh - 212px);animation:viewIn .2s ease-out}
 .subpanel.active{animation:viewIn .18s ease-out}
-@keyframes viewIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+@keyframes viewIn{from{opacity:0}to{opacity:1}}
 @media (prefers-reduced-motion:reduce){.view.active,.subpanel.active{animation:none}}
 #tab-data .panel:last-child,#tab-rides .panel,#tab-dash .panel:last-child,#tab-coach .panel,#tab-power .panel{flex:1;display:flex;flex-direction:column}
 /* 活动表自适应视口：表格区吃掉剩余高度，每页行数按可用高度动态计算，整页不出滚动条。
@@ -166,7 +166,7 @@ html[data-theme="dark"] .fit-file.fit-add{background:transparent}
 .ff-tags .t-draft{background:var(--viz);opacity:.85}
 .fit-file:hover{border-color:var(--border-strong)}
 .ff-main{flex:1;min-width:0}
-.ff-name{font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-right:18px}
+.ff-name{font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-right:68px}
 .ff-meta{font-size:10.5px;color:var(--text-3);margin-top:1px}
 .ff-tags{margin-top:4px;display:flex;gap:3px;flex-wrap:wrap}
 .ff-tags b{font-size:9.5px;font-weight:600;padding:0 5px;border-radius:5px;background:var(--tertiary);color:var(--text-2)}
@@ -177,6 +177,9 @@ html[data-theme="dark"] .fit-file.fit-add{background:transparent}
 .ff-dl{position:absolute;top:4px;right:27px;width:20px;height:20px;border-radius:6px;border:0;background:transparent;color:var(--text-3);cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
 .ff-dl .ic{width:12px;height:12px}
 .ff-dl:hover{background:color-mix(in srgb,var(--accent) 14%,transparent);color:var(--accent)}
+.ff-stk{position:absolute;top:4px;right:49px;width:20px;height:20px;border-radius:6px;border:0;background:transparent;color:var(--text-3);cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
+.ff-stk .ic{width:12px;height:12px}
+.ff-stk:hover{background:color-mix(in srgb,var(--brand,#fc4c02) 14%,transparent);color:var(--brand,#fc4c02)}
 /* GPX 已导入文件卡片 */
 .trip-gpxfile{display:flex;align-items:center;gap:10px;margin-top:8px;padding:8px 12px;border:1px solid var(--border-subtle);border-radius:10px;background:var(--surface)}
 .trip-gpxfile .ic{width:18px;height:18px;color:var(--viz);flex:none}
@@ -274,6 +277,7 @@ html[data-theme="dark"] .tm-float-glass .btn:hover{background:rgba(255,255,255,.
 .tm-icon.tm-e b{background:#ef4444}
 .tm-icon.tm-c b{background:var(--viz,#00b3a4)}
 .tm-icon.tm-wp i{width:12px;height:12px;border-radius:50%;background:var(--viz);border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.35)}
+.tm-icon.tm-cp-pick i{width:14px;height:14px;border-radius:50%;background:#fff;border:3px solid #f59e0b;box-shadow:0 0 0 2px rgba(245,158,11,.35),0 2px 6px rgba(0,0,0,.4)}
 /* 裁剪抓手 = S/E 标记本身：悬停平滑微放大高亮，光标保持普通 pointer 手势（不再显示白色抓手手套） */
 .tm-icon.tm-crop-handle{opacity:.88;transition:opacity .12s;cursor:pointer !important}
 .tm-icon.tm-crop-handle b{cursor:pointer !important;transition:transform .14s ease,box-shadow .14s ease}
@@ -317,9 +321,13 @@ body:has(#tab-sticker.active) .wrap{max-width:min(1380px,97vw);padding-bottom:18
 @media (max-width:980px){.stk-work,.stk-work.stk-photo-wide{grid-template-columns:1fr}}
 .stk-col{display:flex;flex-direction:column;gap:8px;min-width:0}
 .stk-card{border:1px solid var(--border-subtle);border-radius:12px;background:var(--surface);padding:10px 12px}
+html.stk-fs-lock,body.stk-fs-lock{overflow:hidden !important}
+.stk-card.stk-stage-fs{position:fixed;inset:0;width:100%;height:100%;height:100dvh;max-width:none;max-height:none;overflow:hidden;z-index:9000;border-radius:0;border:0;margin:0;padding:12px 16px;display:flex;flex-direction:column;background:var(--surface)}
+.stk-card.stk-stage-fs .stk-card-head,.stk-card.stk-stage-fs .stk-actions,.stk-card.stk-stage-fs #stkStageNote{flex-shrink:0}
+.stk-card.stk-stage-fs .stk-stage{flex:1;min-height:0;height:auto !important}
 .stk-card-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px}
 .stk-summary{font-size:12px;font-weight:700;color:var(--viz);font-variant-numeric:tabular-nums;margin-bottom:8px}
-.stk-mini-prof{width:100%;height:54px;border-radius:8px;overflow:hidden;background:var(--tertiary);margin-bottom:8px}
+.stk-mini-prof{width:100%;height:54px;border-radius:8px;overflow:hidden;background:var(--tertiary);margin-bottom:8px;cursor:crosshair}
 .stk-mini-prof svg{width:100%;height:100%;display:block}
 .stk-slider-wrap{position:relative;height:28px;display:flex;align-items:center}
 .stk-track{position:absolute;left:0;right:0;height:6px;border-radius:99px;background:var(--tertiary);overflow:hidden}
@@ -390,18 +398,19 @@ body:has(#tab-sticker.active) .wrap{max-width:min(1380px,97vw);padding-bottom:18
 .stk-pill:hover{border-color:var(--border-strong);color:var(--text)}
 .stk-pill.on{background:var(--brand,#fc4c02);border-color:var(--brand,#fc4c02);color:#fff}
 .stk-swatches{display:flex;gap:7px;flex-wrap:wrap;align-items:center}
-.stk-swatch{width:22px;height:22px;border-radius:50%;border:2px solid rgba(128,128,128,.35);cursor:pointer;transition:transform .12s,box-shadow .12s}
+#stkColorWrap{flex:1;min-width:0}
+.stk-swatch{width:22px;height:22px;border-radius:50%;border:2px solid rgba(128,128,128,.35);cursor:pointer;flex-shrink:0;transition:transform .12s,box-shadow .12s}
 .stk-swatch.on{transform:scale(1.14);border-color:#fff;box-shadow:0 0 0 2px var(--brand,#fc4c02)}
 .stk-color-custom{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}
-.stk-color-pick{position:relative;display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:50%;padding:2px;background:conic-gradient(#ef4444,#facc15,#22c55e,#06b6d4,#6366f1,#ec4899,#ef4444);cursor:pointer;flex-shrink:0;transition:transform .12s,box-shadow .12s}
+.stk-color-pick{position:relative;display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;margin:0;border-radius:50%;padding:2px;background:conic-gradient(#ef4444,#facc15,#22c55e,#06b6d4,#6366f1,#ec4899,#ef4444);cursor:pointer;flex-shrink:0;transition:transform .12s,box-shadow .12s}
 .stk-color-pick:hover{transform:scale(1.08)}
 .stk-color-pick.on{transform:scale(1.14);box-shadow:0 0 0 2px var(--brand,#fc4c02)}
 .stk-color-pick input[type="color"]{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;border:0;padding:0;margin:0}
 .stk-swatch-custom{width:100%;height:100%;border-radius:50%;border:2px solid var(--surface,#fff);display:block;pointer-events:none}
-.stk-custom-btn{display:inline-flex;align-items:center;gap:5px}
+.stk-custom-btn{display:inline-flex;align-items:center;gap:5px;min-height:24px;line-height:1.25;white-space:nowrap}
 .stk-custom-dot{width:9px;height:9px;border-radius:50%;border:1px solid rgba(128,128,128,.45);flex-shrink:0}
 .stk-custom-btn.on .stk-custom-dot{border-color:rgba(255,255,255,.85)}
-.stk-hex-input{width:76px;background:var(--tertiary);border:1px solid var(--border-subtle);border-radius:8px;padding:3px 7px;font-size:11.5px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-weight:600;color:var(--text);outline:none;transition:border-color .15s,box-shadow .15s}
+.stk-hex-input{width:76px;min-height:24px;line-height:1.25;background:var(--tertiary);border:1px solid var(--border-subtle);border-radius:8px;padding:3px 7px;font-size:11.5px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-weight:600;color:var(--text);outline:none;transition:border-color .15s,box-shadow .15s}
 .stk-hex-input:focus{border-color:var(--brand,#fc4c02)}
 .stk-hex-input.invalid{border-color:var(--err,#dc2626);box-shadow:0 0 0 2px var(--err-soft,rgba(220,38,38,.12))}
 .stk-mchips{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
@@ -411,14 +420,50 @@ body:has(#tab-sticker.active) .wrap{max-width:min(1380px,97vw);padding-bottom:18
 .stk-mchip b{font-weight:700;font-variant-numeric:tabular-nums}
 .stk-cp-del{border:0;background:transparent;color:var(--text-3);cursor:pointer;font-size:13px;line-height:1;padding:0 2px}
 .stk-cp-del:hover{color:#ef4444}
+.stk-cp-chip{cursor:default}
+.stk-cp-chip input[type="checkbox"]{cursor:pointer;flex-shrink:0}
+.stk-cp-name{border:0;background:transparent;padding:0;margin:0;color:inherit;font:inherit;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;text-align:left}
+.stk-cp-name:hover{text-decoration:underline;text-underline-offset:2px}
+.stk-cp-act{border:0;background:transparent;color:var(--text-3);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;padding:1px 2px;line-height:1;border-radius:4px;font-size:12px}
+.stk-cp-act:hover{color:var(--text);background:color-mix(in srgb,var(--border-subtle) 65%,transparent)}
+.stk-cp-ok:hover{color:#10b981}
+.stk-cp-cancel:hover{color:#ef4444}
+.stk-cp-rename-inp{width:96px;min-width:68px;max-width:150px;background:var(--surface);border:1px solid var(--brand,#fc4c02);border-radius:6px;padding:1px 6px;font-size:11.5px;font-weight:600;color:var(--text);outline:none}
+.stk-cp-loc{margin-top:8px;padding:8px 10px;border:1px solid var(--border-subtle);border-radius:9px;background:var(--tertiary);display:flex;flex-direction:column;gap:5px}
+.stk-cp-loc-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.stk-cp-loc-lbl{font-size:11.5px;font-weight:650;color:var(--text-2)}
+.stk-cp-loc-meta{font-size:11.5px;font-weight:700;color:var(--viz);font-variant-numeric:tabular-nums}
+.stk-cp-km-wrap{margin-left:auto;display:inline-flex;align-items:center;gap:4px;font-size:11.5px;color:var(--text-2);font-weight:600}
+.stk-cp-km-wrap input{width:70px;background:var(--surface);border:1px solid var(--border-subtle);border-radius:7px;padding:2px 6px;font-size:12px;font-weight:700;color:var(--text);outline:none;font-variant-numeric:tabular-nums;text-align:right}
+.stk-cp-km-wrap input:focus{border-color:#0ea5e9}
+.stk-cp-range{width:100%;margin:0;height:22px;background:transparent;-webkit-appearance:none;appearance:none;cursor:pointer}
+.stk-cp-range::-webkit-slider-runnable-track{height:6px;border-radius:99px;background:color-mix(in srgb,var(--border-subtle) 80%,transparent)}
+.stk-cp-range::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:16px;height:16px;margin-top:-5px;border-radius:50%;background:#fff;border:2.5px solid #0ea5e9;box-shadow:0 1px 4px rgba(0,0,0,.35);cursor:pointer}
+.stk-cp-range::-moz-range-track{height:6px;border-radius:99px;background:color-mix(in srgb,var(--border-subtle) 80%,transparent)}
+.stk-cp-range::-moz-range-thumb{width:16px;height:16px;border-radius:50%;background:#fff;border:2.5px solid #0ea5e9;box-shadow:0 1px 4px rgba(0,0,0,.35);cursor:pointer}
+.stk-cp-hint{font-size:11px;line-height:1.35}
 .stk-cp-add{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:8px}
+.stk-fs-cp{display:inline-flex;align-items:center;gap:5px}
 .stk-head-actions{margin-left:auto;display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}
 .stk-cal-tag{margin-left:auto;font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;background:color-mix(in srgb,var(--brand,#fc4c02) 12%,transparent);color:var(--brand,#fc4c02)}
+.stk-metrics-head{cursor:pointer;user-select:none}
+.stk-metrics-head .stk-cal-tag{margin-left:0}
+.stk-metrics-sum{font-size:11px;font-weight:600;color:var(--text-3);font-variant-numeric:tabular-nums}
+.stk-fold-btn{display:inline-flex;align-items:center;gap:4px;margin-left:auto}
+.stk-fold-chev{width:13px;height:13px;flex:0 0 13px;transition:transform .15s;transform:rotate(180deg)}
+#stkMetricsCard.collapsed .stk-fold-chev{transform:rotate(0deg)}
+#stkMetricsCard.collapsed #stkMetricsBody{display:none}
 .stk-ele-bar{display:flex;align-items:center;gap:6px 10px;flex-wrap:wrap;margin-top:8px;padding:7px 9px;border:1px solid var(--border-subtle);border-radius:9px;background:var(--tertiary)}
 .stk-ele-lbl{font-size:11.5px;font-weight:650;color:var(--text-2);white-space:nowrap}
 .stk-ele-field{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;color:var(--text-2)}
 .stk-ele-field input{width:76px;background:var(--surface);border:1px solid var(--border-subtle);border-radius:7px;padding:3px 7px;font-size:12px;font-weight:650;color:var(--text);outline:none;font-variant-numeric:tabular-nums}
 .stk-ele-field input:focus{border-color:var(--brand,#fc4c02)}
+.stk-st-tag{font-size:10px;font-weight:650;padding:1px 6px;border-radius:5px;background:var(--tertiary);color:var(--text-2)}
+.stk-st-tag.on{background:color-mix(in srgb,var(--brand,#fc4c02) 14%,transparent);color:var(--brand,#fc4c02)}
+.stk-st-tag.draft{background:color-mix(in srgb,var(--viz) 14%,transparent);color:var(--viz)}
+.stk-extra-row{flex-wrap:wrap;gap:6px 8px}
+.stk-extra-grp{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;flex:1;min-width:180px}
+.stk-loc-styles{flex-basis:100%}
 .stk-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px;padding-top:10px;border-top:1px solid var(--border-subtle)}
 .fit-ele-head .btn{padding:3px 10px;font-size:11.5px}
 .fit-ele-body{position:relative;min-height:40px;user-select:none}
@@ -992,6 +1037,15 @@ html[data-theme="dark"] .subtab.active{box-shadow:none;outline:1px solid var(--b
 #toast.err{border-color:var(--err);color:var(--err)}
 #toast.ok{border-color:var(--ok);color:var(--ok)}
 
+@media (pointer:coarse){
+  .stk-cp-chip{gap:7px}
+  .stk-cp-name{min-height:24px;padding:0 4px}
+  .stk-cp-act,.stk-cp-del{min-width:24px;min-height:24px}
+  .stk-mchip,.fo-lb{min-height:36px;padding:6px 10px}
+  .stk-pill,.btn.btn-sm{min-height:34px}
+  input[type="text"],input[type="number"]{font-size:16px !important}
+}
+
 @media (max-width:768px){
   .wrap{padding:14px 12px 36px}
   .grid{grid-template-columns:repeat(2,1fr)}
@@ -1000,6 +1054,9 @@ html[data-theme="dark"] .subtab.active{box-shadow:none;outline:1px solid var(--b
   .panel{padding:16px 16px}
   .log-controls select{flex:1 1 auto;min-width:0}
   .log-controls button{flex:1 1 auto}
+  .stk-tune-sliders{grid-template-columns:1fr}
+  .stk-lbl{width:48px;flex:0 0 48px}
+  .stk-lbl-inline{width:48px;flex:0 0 48px;margin-left:0}
 }
 </style>
 </head>
@@ -1053,7 +1110,7 @@ html[data-theme="dark"] .subtab.active{box-shadow:none;outline:1px solid var(--b
 <div class="wrap">
   <header class="head">
     <div class="brand">
-      <span class="logo"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Strava Panel"><rect width="64" height="64" rx="14" fill="#FC5200"/><path transform="translate(14 14) scale(1.5)" fill="#fff" d="M15.387 17.944l-2.089-4.116h-3.065L15.387 24l5.15-10.172h-3.066m-7.008-5.599l2.836 5.598h4.172L10.463 0l-7 13.828h4.169"/></svg></span>
+      <span class="logo"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" role="img" aria-label="Strava Panel"><defs><linearGradient id="hdrSp6" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#ff7a3d"/><stop offset="100%" stop-color="#f24400"/></linearGradient></defs><rect width="200" height="200" fill="url(#hdrSp6)"/><path d="M38 66 V48 Q38 38 48 38 H66 M134 38 H152 Q162 38 162 48 V66 M162 134 V152 Q162 162 152 162 H134 M66 162 H48 Q38 162 38 152 V134" fill="none" stroke="rgba(255,255,255,0.72)" stroke-width="12" stroke-linecap="round"/><path d="M54 126 C72 86, 94 112, 112 78 C124 56, 138 64, 148 82" fill="none" stroke="#ffffff" stroke-width="17" stroke-linecap="round"/><circle cx="54" cy="126" r="12.5" fill="#10b981" stroke="#ffffff" stroke-width="5"/></svg></span>
       <div style="min-width:0">
         <div class="title">Strava Panel</div>
         <div class="ver" id="brandVer">v__APP_VERSION__</div>
@@ -1457,7 +1514,8 @@ html[data-theme="dark"] .subtab.active{box-shadow:none;outline:1px solid var(--b
     <div class="view" id="tab-fit">
       <div class="panel">
         <h2><svg class="ic" aria-hidden="true"><use href="#i-file"/></svg><span data-i18n="fit_title">FIT 文件工具</span>
-          <button class="btn" onclick="FitUI.clearAll()" style="margin-left:auto;padding:4px 10px" data-i18n="fit_clearAll">清空</button>
+          <button type="button" class="btn" id="fitUndoBtn" onclick="FitUI.undo()" disabled style="margin-left:auto;padding:4px 10px" data-i18n="fit_undo" data-i18n-title="fit_undoHint" title="撤销上一步裁剪或拆分操作 (Ctrl+Z / Cmd+Z)">撤销</button>
+          <button type="button" class="btn" onclick="FitUI.clearAll()" style="padding:4px 10px" data-i18n="fit_clearAll">清空</button>
         </h2>
         <p class="hint" style="margin:-4px 0 12px" data-i18n="fit_hint">合并分段活动、拆分长记录、删除功率/心率、转 GPX/TCX、上传 Strava。解析与处理全在本地浏览器完成；仅当你点击「上传」时才把选中文件经本地服务推送到你自己的 Strava。</p>
 
@@ -1505,6 +1563,7 @@ html[data-theme="dark"] .subtab.active{box-shadow:none;outline:1px solid var(--b
             <span class="tt fo-tgt"><span data-i18n="fit_target">目标：</span><span id="fitSplitTarget">-</span></span>
             <button class="btn btn-sm" onclick="FitUI.runSplit()" data-i18n="fit_actionSplit">执行并下载</button>
             <button class="btn btn-sm" onclick="FitUI.runSplit('list')" data-i18n="fit_toList">应用到列表</button>
+            <button type="button" class="btn btn-sm" id="fitSplitUndoBtn" onclick="FitUI.undo()" disabled data-i18n="fit_undo" data-i18n-title="fit_undoHint" title="撤销上一步裁剪或拆分操作 (Ctrl+Z / Cmd+Z)">撤销</button>
           </div>
 
           <div class="fit-op" id="fitOpCombine">
@@ -1589,6 +1648,7 @@ html[data-theme="dark"] .subtab.active{box-shadow:none;outline:1px solid var(--b
                   <button type="button" class="stk-pill" data-stk-bg="photo" onclick="StickerUI.setBgPreview('photo')" data-i18n="stk_bgPhoto">选照片试贴</button>
                   <button type="button" class="stk-pill" id="stkChangePhotoBtn" style="display:none" onclick="StickerUI.pickPreviewBg()" data-i18n="stk_changePhoto">换照片</button>
                   <button type="button" class="stk-pill" id="stkWideBtn" onclick="StickerUI.toggleWidePreview()" data-i18n="stk_wideOn">加宽画布</button>
+                  <button type="button" class="stk-pill" id="stkFullPreviewBtn" onclick="StickerUI.toggleStageFullscreen()" data-i18n="stk_fullPreviewOn">全屏预览</button>
                 </div>
               </div>
               <div class="stk-stage" id="stkStage" data-bg="checker">
@@ -1730,6 +1790,24 @@ html[data-theme="dark"] .subtab.active{box-shadow:none;outline:1px solid var(--b
                     <span class="stk-lbl" data-i18n="stk_nameLbl">标题</span>
                     <input type="text" id="stkTitleInput" class="fo-name" style="flex:1;min-width:140px" oninput="StickerUI.setTitle(this.value)" data-i18n-ph="stk_titlePh" placeholder="赛段/活动标题（可留空）">
                   </div>
+                  <div class="stk-ctrl-row stk-extra-row" id="stkExtraFieldRow" style="display:none">
+                    <span class="stk-lbl" data-i18n="stk_extraLbl">样式参数</span>
+                    <span class="stk-extra-grp" id="stkExtraTempBox" style="display:none">
+                      <label class="stk-ele-field"><span data-i18n="stk_extraTemp">温度 (°C)</span><input type="number" id="stkTempInput" step="1" oninput="StickerUI.setExtraField('temp', this.value)" placeholder="-"></label>
+                    </span>
+                    <span class="stk-extra-grp" id="stkExtraTimeBox" style="display:none">
+                      <label class="stk-ele-field"><span data-i18n="stk_extraStartTime">开始时间</span><input type="text" id="stkStartTimeInput" class="fo-name" style="width:92px;min-width:0" maxlength="10" oninput="StickerUI.setExtraField('startTime', this.value)" placeholder="14:55"></label>
+                    </span>
+                    <span class="stk-extra-grp" id="stkExtraLocBox" style="display:none">
+                      <div class="stk-pills stk-loc-styles">
+                        <button type="button" class="stk-pill on" data-stk-locstyle="regionCity" onclick="StickerUI.setLocationStyle('regionCity')" data-i18n="stk_locStyleRegionCity">地区 + 城市</button>
+                        <button type="button" class="stk-pill" data-stk-locstyle="cityStreet" onclick="StickerUI.setLocationStyle('cityStreet')" data-i18n="stk_locStyleCityStreet">城市 + 街道</button>
+                      </div>
+                      <input type="text" id="stkLocNameInput" class="fo-name" style="flex:1;min-width:110px" oninput="StickerUI.setExtraField('locationName', this.value)" data-i18n-ph="stk_locNamePh" placeholder="地点（如 南华镇）">
+                      <input type="text" id="stkLocRegionInput" class="fo-name" style="width:118px;min-width:86px" oninput="StickerUI.setExtraField('locationRegion', this.value)" data-i18n-ph="stk_locRegionPh" placeholder="国家/地区">
+                      <button type="button" class="btn btn-sm" id="stkLocResolveBtn" onclick="StickerUI.resolveLocationNow()" data-i18n="stk_locResolve">自动识别</button>
+                    </span>
+                  </div>
                   <div class="stk-ctrl-row">
                     <span class="stk-lbl" data-i18n="stk_elemsLbl">显示项</span>
                     <label class="fo-lb"><input type="checkbox" id="stkShowRoute" checked onchange="StickerUI.toggleFlag('showRoute', this.checked)"><span data-i18n="stk_showRoute">轨迹</span></label>
@@ -1797,22 +1875,29 @@ html[data-theme="dark"] .subtab.active{box-shadow:none;outline:1px solid var(--b
                   </div>
                 </div>
                 <div id="stkMetricsCard" style="margin-bottom:10px;padding-top:10px;border-top:1px solid var(--border-subtle)">
-                  <div class="stk-card-head" style="margin-bottom:4px">
+                  <div class="stk-card-head stk-metrics-head" style="margin-bottom:4px" onclick="StickerUI.toggleMetricsCollapse()">
                     <span class="fo-t"><svg class="ic" aria-hidden="true"><use href="#i-chart"/></svg><span data-i18n="stk_metrics">展示指标（实时重算）</span></span>
+                    <span class="stk-metrics-sum" id="stkMetricsSummary"></span>
                     <span class="stk-cal-tag" id="stkEleCalibTag" style="display:none"></span>
+                    <button type="button" class="stk-pill stk-fold-btn" id="stkMetricsToggleBtn" aria-expanded="true" onclick="event.stopPropagation();StickerUI.toggleMetricsCollapse()">
+                      <span id="stkMetricsToggleText" data-i18n="stk_metricsCollapse">收起</span>
+                      <svg class="stk-fold-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+                    </button>
                   </div>
-                  <div class="stk-mchips" id="stkMetricChecks"></div>
-                  <div class="stk-ele-bar" id="stkEleOverrideBar">
-                    <span class="stk-ele-lbl" data-i18n="stk_eleQuickLbl">爬升校准</span>
-                    <label class="stk-ele-field">
-                      <span data-i18n="stk_eleGainIn">累计爬升 (m)</span>
-                      <input type="number" id="stkGainInput" min="0" step="1" oninput="StickerUI.setEleOverride('gain', this.value)" placeholder="-">
-                    </label>
-                    <label class="stk-ele-field">
-                      <span data-i18n="stk_maxEleIn">最高海拔 (m)</span>
-                      <input type="number" id="stkMaxEleInput" step="1" oninput="StickerUI.setEleOverride('maxEle', this.value)" placeholder="-">
-                    </label>
-                    <button type="button" class="btn btn-sm" id="stkEleClearOverrideBtn" onclick="StickerUI.clearEleOverrides()" style="display:none" data-i18n="stk_eleOverrideReset">还原</button>
+                  <div id="stkMetricsBody">
+                    <div class="stk-mchips" id="stkMetricChecks"></div>
+                    <div class="stk-ele-bar" id="stkEleOverrideBar">
+                      <span class="stk-ele-lbl" data-i18n="stk_eleQuickLbl">爬升校准</span>
+                      <label class="stk-ele-field">
+                        <span data-i18n="stk_eleGainIn">累计爬升 (m)</span>
+                        <input type="number" id="stkGainInput" min="0" step="1" oninput="StickerUI.setEleOverride('gain', this.value)" placeholder="-">
+                      </label>
+                      <label class="stk-ele-field">
+                        <span data-i18n="stk_maxEleIn">最高海拔 (m)</span>
+                        <input type="number" id="stkMaxEleInput" step="1" oninput="StickerUI.setEleOverride('maxEle', this.value)" placeholder="-">
+                      </label>
+                      <button type="button" class="btn btn-sm" id="stkEleClearOverrideBtn" onclick="StickerUI.clearEleOverrides()" style="display:none" data-i18n="stk_eleOverrideReset">还原</button>
+                    </div>
                   </div>
                 </div>
                 <div id="stkCpCard" style="padding-top:10px;border-top:1px solid var(--border-subtle)">
@@ -1820,8 +1905,21 @@ html[data-theme="dark"] .subtab.active{box-shadow:none;outline:1px solid var(--b
                     <span class="fo-t"><svg class="ic" aria-hidden="true"><use href="#i-mountain"/></svg><span data-i18n="stk_cpCard">路书 CP 打卡点</span> <span class="tt" id="stkCpCount"></span></span>
                   </div>
                   <div class="stk-mchips" id="stkCpList"></div>
+                  <div class="stk-cp-loc" id="stkCpLoc">
+                    <div class="stk-cp-loc-top">
+                      <span class="stk-cp-loc-lbl" data-i18n="stk_cpPos">打卡点定位</span>
+                      <span class="stk-cp-loc-meta" id="stkCpCursorMeta">-</span>
+                      <label class="stk-cp-km-wrap">
+                        <input type="number" id="stkCpKmInput" min="0" step="0.1" value="0" oninput="StickerUI.setCpKm(this.value, true)" onchange="StickerUI.setCpKm(this.value, false)" onkeydown="if(event.key==='Enter'){event.preventDefault();StickerUI.setCpKm(this.value, false);}" aria-label="CP distance">
+                        <span id="stkCpKmUnit">km</span>
+                      </label>
+                    </div>
+                    <input type="range" id="stkCpPosRange" class="stk-cp-range" min="0" max="1" value="0" oninput="StickerUI.onCpSliderInput(this.value)" aria-label="checkpoint position">
+                    <div class="tt stk-cp-hint" data-i18n="stk_cpPickHint">拖动滑块、输入里程，或点击上方地图轨迹 / 海拔图定位后添加中间 CP</div>
+                  </div>
                   <div class="stk-cp-add">
-                    <input type="text" id="stkCpName" class="fo-name" style="min-width:110px;max-width:170px" data-i18n-ph="stk_cpPh" placeholder="补给点/垭口名">
+                    <input type="text" id="stkCpName" class="fo-name" style="min-width:110px;max-width:170px" data-i18n-ph="stk_cpPh" placeholder="补给点/垭口/起终点名" onkeydown="if(event.key==='Enter'){event.preventDefault();StickerUI.addCpAt('cursor');}">
+                    <button type="button" class="btn btn-sm primary" id="stkCpAddCurBtn" onclick="StickerUI.addCpAt('cursor')" data-i18n="stk_cpAddCur">+ 添加此处 CP</button>
                     <button type="button" class="btn btn-sm" onclick="StickerUI.addCpAt('start')" data-i18n="stk_cpAddS">+ 标起点 S</button>
                     <button type="button" class="btn btn-sm" onclick="StickerUI.addCpAt('end')" data-i18n="stk_cpAddE">+ 标终点 E</button>
                   </div>
@@ -1986,6 +2084,22 @@ html[data-theme="dark"] .subtab.active{box-shadow:none;outline:1px solid var(--b
       <span class="act-pick-count" id="stkDbCount"></span>
     </div>
     <div class="act-pick-list" id="stkDbList"></div>
+  </div>
+</div>
+
+<!-- 透明贴图：从当前暂存区 / 已打开文件选择 -->
+<div class="modal-mask" id="stkStagedMask" onclick="if(event.target===this)StickerUI.closeStagedPicker()">
+  <div class="modal lg" role="dialog" aria-modal="true" style="position:relative">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+      <h3 style="margin:0"><svg class="ic" aria-hidden="true"><use href="#i-file"/></svg><span data-i18n="stk_stagedTitle">从已打开 / 暂存区导入</span></h3>
+      <button class="btn sm" onclick="StickerUI.closeStagedPicker()" style="padding:4px 8px;border-radius:8px;border:1px solid var(--border-subtle);background:transparent;cursor:pointer"><svg class="ic" aria-hidden="true" style="width:14px;height:14px"><use href="#i-x"/></svg></button>
+    </div>
+    <div class="act-pick-hint" data-i18n="stk_stagedHint">直接使用 FIT 工具中已打开、合并、拆分或裁剪暂存的 .fit 文件（及出行计划已打开的 .gpx），无需重新选择本地文件。</div>
+    <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
+      <span class="act-pick-count" id="stkStagedCount"></span>
+      <button type="button" class="btn btn-sm" id="stkStagedImportAllBtn" style="margin-left:auto;display:none" onclick="StickerUI.importAllFromFitStaged()" data-i18n="stk_stagedImportAll">全部导入</button>
+    </div>
+    <div class="act-pick-list" id="stkStagedList"></div>
   </div>
 </div>
 
@@ -2173,23 +2287,38 @@ const I18N = {
     fit_cropExitTitle:'有未应用的裁剪', fit_cropExitBody:'{n} 个文件的裁剪区间尚未应用。全部应用将替换列表中的文件；保留草稿下次进入裁剪可继续编辑；丢弃将恢复原始区间。',
     fit_cropExitOk:'全部应用并退出', fit_cropExitKeep:'保留草稿', fit_cropExitDiscard:'丢弃草稿并退出',
     fit_cropDraftBack:'已恢复 {n} 个待应用的裁剪草稿',
+    fit_undo:'撤销', fit_undoHint:'撤销上一步裁剪或拆分操作 (Ctrl+Z / Cmd+Z)', fit_undone:'已撤销上一步操作',
     fit_needMulti:'合并至少需要 2 个文件',
     fit_import:'导入传感器数据', fit_impFrom:'数据源：', fit_impHr:'心率', fit_impPw:'功率', fit_impCad:'踏频',
     fit_actionImport:'执行并下载', fit_impHint:'按 GPS 位置最近邻估计两设备时钟偏移后对齐导入；无 GPS 自动退时间对齐。目标文件已有值不覆盖。',
     fit_impPickSrc:'请先选择一个数据源文件（与目标不同的另一个 FIT）', fit_impPickSensor:'请至少勾选一个要导入的传感器', fit_impNone:'没有可导入的点（源数据与目标轨迹不重叠）',
     fit_impMethodGps:'GPS 对齐 {n} 对（均差 {m}m，钟差 {s}s）', fit_impMethodTime:'时间对齐（钟差 {s}s）',
     fit_impDone:'已为 {n} 个采样点写入传感器数据',
+    fit_toSticker:'直接做成透明贴图', fit_sentToSticker:'已发送至透明贴图：{name}',
     nav_sticker:'透明贴图', stk_title:'透明 PNG 贴图',
     stk_hint:'导入本地 FIT 或 GPX 文件，精细裁切任意赛段并重算距离、爬升、均速/配速与平均功率，一键生成透明背景 PNG 贴图（本地离线处理，不上传服务器）。',
     stk_emptyTitle:'拖入 FIT 或 GPX 文件，生成专属透明数据贴图',
     stk_emptyBody:'支持单文件精细裁切出独立爬坡/间歇赛段，实时计算距离、爬升、均速/配速、功率与心率，导出透明底 PNG 叠在照片或视频上分享。',
     stk_addCard:'选择 FIT / GPX 文件', stk_addSub:'支持 .fit / .gpx 拖放或切换',
     stk_fromDb:'从骑行库导入', stk_fromDbSub:'关联本地数据库历史活动', stk_summaryOnly:'汇总数据',
+    stk_fromStaged:'已打开 FIT / 暂存区', stk_fromStagedCount:'已打开 FIT / 暂存区 ({n})',
+    stk_fromStagedSub:'选择 FIT 工具已打开文件', stk_fromStagedSubCount:'{n} 个已打开/暂存文件可用',
+    stk_stagedTitle:'从暂存区 / 已打开文件导入', stk_stagedHint:'直接使用 FIT 工具中已打开、合并、拆分或裁剪暂存的 .fit 文件（及出行计划已打开的 .gpx），无需重新选择本地文件。',
+    stk_stagedUnit:'个可用', stk_stagedEmpty:'当前 FIT 工具暂存区与出行计划暂无已打开的轨迹文件',
+    stk_goFitTool:'前往 FIT 工具打开文件', stk_stagedFitGroup:'FIT 工具已打开 / 暂存区', stk_stagedTripGroup:'出行计划已打开 GPX',
+    stk_stagedCur:'当前选中', stk_stagedImportFull:'导入原文件', stk_stagedImportAll:'全部导入',
+    stk_stagedImported:'已导入贴图：{name}', stk_stagedImportedAll:'已导入 {n} 个暂存区文件',
+    stk_extraLbl:'样式参数', stk_extraTemp:'温度 (°C)', stk_extraStartTime:'开始时间',
+    stk_locStyleRegionCity:'地区 + 城市', stk_locStyleCityStreet:'城市 + 街道',
+    stk_locNamePh:'地点（如 南华镇）', stk_locCityPh:'城市 / 地点（如 成都市）',
+    stk_locRegionPh:'地区（如 中国 · 四川省）', stk_locStreetPh:'街道 / 路名（如 梨花街）',
+    stk_locStreetCityPh:'城市（如 成都市）',
+    stk_locResolve:'自动识别', stk_locResolveFail:'未能识别地点，请手动输入',
     stk_dbTitle:'从本地骑行库导入活动', stk_dbHint:'直接读取本地数据库已同步的活动（如已授权 Strava 将同步获取逐点轨迹用于赛段裁切，并附带今年/本月累计统计）。',
     stk_dbUnit:'条', stk_dbEmpty:'本地库未找到匹配活动', stk_dbNoStream:'未能获取精细轨迹流，已按本地数据库汇总数据生成纯数值贴图',
     stk_onlyFitGpx:'仅支持 .fit 或 .gpx 文件', stk_croppedTag:'已裁切赛段',
     stk_cropCard:'赛段精细裁切', stk_cropTip:'拖动地图 S/E 端点或下方双滑块，精确截取独立赛段',
-    stk_metrics:'展示指标（按裁切段重算）', stk_preview:'贴图预览',
+    stk_metrics:'展示指标（按裁切段重算）', stk_metricsCollapse:'收起', stk_metricsExpand:'展开', stk_metricsSelected:'已选 {n} 项', stk_preview:'贴图预览',
     stk_eleCalibBtn:'海拔校准', stk_eleRestore:'恢复原高程', stk_eleApply:'应用到贴图',
     stk_eleManualDone:'已校准 {n} 个轨迹点高程并刷新贴图', stk_eleRestored:'已恢复原始轨迹高程',
     stk_eleNoPts:'当前活动无可用轨迹点，可直接在下方手动覆盖爬升数值',
@@ -2198,6 +2327,7 @@ const I18N = {
     stk_eleTagTrack:'已校准轨迹高程', stk_eleTagManual:'已手动覆盖', stk_eleTagBoth:'轨迹已校 · 手动覆盖',
     stk_bgChecker:'透明格', stk_bgDark:'深色', stk_bgLight:'浅色', stk_bgPhoto:'选照片试贴', stk_changePhoto:'换照片',
     stk_wideOn:'加宽画布', stk_wideOff:'标准宽度',
+    stk_fullPreviewOn:'全屏预览', stk_fullPreviewOff:'退出全屏',
     stk_tuneSticker:'整张贴图', stk_photoAspect:'照片画幅', stk_photoOrig:'原图比例',
     stk_tabStyle:'样式与微调', stk_tabCrop:'地图裁切与指标', stk_goCrop:'地图裁切/改指标 →', stk_goStyle:'← 返回样式',
     stk_photoNote:'照片合成模式：可拖放贴图至照片任意位置并滚轮缩放，下方可直接导出或复制合成照片。',
@@ -2214,8 +2344,11 @@ const I18N = {
     stk_showRoute:'轨迹', stk_showStart:'起点', stk_showEnd:'终点', stk_showDate:'时间', stk_showCps:'CP 点',
     stk_tuneLbl:'微调', stk_tuneRoute:'轨迹图形', stk_tuneText:'数据文字', stk_tuneScale:'大小', stk_tuneX:'左右', stk_tuneY:'上下', stk_tuneReset:'归位', stk_tuneTip:'预览区可直接拖拽（近中心自动磁吸，按住 Alt 微调）· 滚轮缩放',
     stk_snapX:'水平居中', stk_snapY:'垂直居中', stk_snapBoth:'水平+垂直居中',
-    stk_cpCard:'路书 CP 打卡点', stk_cpPh:'补给点/垭口名', stk_cpAddS:'+ 标起点 S', stk_cpAddE:'+ 标终点 E',
-    stk_cpEmpty:'文件未含内置 CP 点，可拖 S/E 滑块定位后点击下方手动添加', stk_cpOut:'裁切外',
+    stk_cpCard:'路书 CP 打卡点', stk_cpPh:'补给点/垭口/起终点名', stk_cpPos:'打卡点定位', stk_cpAddCur:'+ 添加此处 CP', stk_cpAddS:'+ 标起点 S', stk_cpAddE:'+ 标终点 E',
+    stk_cpDefaultStart:'起点', stk_cpDefaultEnd:'终点', stk_cpRename:'重命名 CP', stk_cpRenameHint:'点击重命名',
+    stk_cpPickHint:'拖动滑块、输入里程，或点击上方地图轨迹 / 海拔图定位后添加中间 CP',
+    stk_cpPickPin:'待添加 CP · {km}', stk_cpAddAtKm:'+ 添加 CP ({km})',
+    stk_cpEmpty:'文件未含内置 CP 点，可拖动定位滑块、输入里程或点击地图/海拔图后添加', stk_cpOut:'裁切外',
     stk_export:'导出透明 PNG', stk_copy:'复制 PNG',
     stk_exportOk:'已导出透明 PNG 贴图', stk_copyOk:'透明 PNG 已复制到剪贴板',
     stk_copyFail:'复制失败', stk_copyUnsupported:'当前环境不支持直接写入图片剪贴板，请点导出 PNG',
@@ -2412,23 +2545,38 @@ const I18N = {
     fit_cropExitTitle:'Unapplied crops', fit_cropExitBody:'{n} file(s) have crop ranges not yet applied. Apply all replaces the files in the list; keeping drafts lets you resume next time; discarding restores full ranges.',
     fit_cropExitOk:'Apply all & exit', fit_cropExitKeep:'Keep drafts', fit_cropExitDiscard:'Discard & exit',
     fit_cropDraftBack:'Restored {n} pending crop draft(s)',
+    fit_undo:'Undo', fit_undoHint:'Undo last crop or split step (Ctrl+Z / Cmd+Z)', fit_undone:'Undid last action',
     fit_needMulti:'Combining needs at least 2 files',
     fit_import:'Import sensor data', fit_impFrom:'Source: ', fit_impHr:'Heart rate', fit_impPw:'Power', fit_impCad:'Cadence',
     fit_actionImport:'Run & download', fit_impHint:'Estimates the clock offset between devices via GPS nearest-neighbor matching, then imports; falls back to time alignment without GPS. Existing values are never overwritten.',
     fit_impPickSrc:'Pick a source file first (a different FIT from the target)', fit_impPickSensor:'Check at least one sensor to import', fit_impNone:'Nothing to import (source data does not overlap the target track)',
     fit_impMethodGps:'GPS-aligned {n} pairs (avg {m}m, clock skew {s}s)', fit_impMethodTime:'Time-aligned (clock skew {s}s)',
     fit_impDone:'Wrote sensor data into {n} samples',
+    fit_toSticker:'Send to PNG Sticker', fit_sentToSticker:'Sent to PNG Sticker: {name}',
     nav_sticker:'PNG Sticker', stk_title:'Transparent PNG Sticker',
     stk_hint:'Load local FIT or GPX files, crop any segment with recalculated distance, elevation gain, speed/pace & avg power, and export a true transparent PNG overlay locally.',
     stk_emptyTitle:'Drop a FIT or GPX file to craft a transparent stats sticker',
     stk_emptyBody:'Crop any climb or segment with recalculated distance, climb, speed/pace, power & HR, then export a clean RGBA transparent PNG for photos and videos.',
     stk_addCard:'Choose FIT / GPX file', stk_addSub:'Drop .fit / .gpx or switch files',
     stk_fromDb:'From Ride DB', stk_fromDbSub:'Load synced local activity', stk_summaryOnly:'summary only',
+    stk_fromStaged:'Opened FIT / Staged', stk_fromStagedCount:'Opened FIT / Staged ({n})',
+    stk_fromStagedSub:'Pick opened FIT tools files', stk_fromStagedSubCount:'{n} staged file(s) ready',
+    stk_stagedTitle:'Import from Staged / Opened Files', stk_stagedHint:'Use .fit files already opened, merged, split, or cropped in FIT Tools (plus any .gpx loaded in Trip Planner) directly without re-picking from disk.',
+    stk_stagedUnit:'ready', stk_stagedEmpty:'No opened files in FIT Tools or Trip Planner yet',
+    stk_goFitTool:'Open files in FIT Tools', stk_stagedFitGroup:'FIT Tools Opened / Staged', stk_stagedTripGroup:'Trip Planner Loaded GPX',
+    stk_stagedCur:'Selected', stk_stagedImportFull:'Import Original', stk_stagedImportAll:'Import All',
+    stk_stagedImported:'Imported to Sticker: {name}', stk_stagedImportedAll:'Imported {n} staged file(s)',
+    stk_extraLbl:'Preset Fields', stk_extraTemp:'Temp (°C)', stk_extraStartTime:'Start Time',
+    stk_locStyleRegionCity:'Region + City', stk_locStyleCityStreet:'City + Street',
+    stk_locNamePh:'Place (e.g. Nanhua)', stk_locCityPh:'City / Place (e.g. Chengdu)',
+    stk_locRegionPh:'Region (e.g. China)', stk_locStreetPh:'Street / Road (e.g. Market St)',
+    stk_locStreetCityPh:'City (e.g. Chengdu)',
+    stk_locResolve:'Auto Locate', stk_locResolveFail:'Could not resolve place name — enter manually',
     stk_dbTitle:'Import Activity from Local DB', stk_dbHint:'Load any locally synced activity (fetches Strava streams when authorized for cropping, plus YTD/monthly DB stats).',
     stk_dbUnit:'found', stk_dbEmpty:'No matching activities in local DB', stk_dbNoStream:'Detailed stream unavailable — loaded summary stats from DB',
     stk_onlyFitGpx:'Only .fit or .gpx files are supported', stk_croppedTag:'Cropped',
     stk_cropCard:'Segment Crop', stk_cropTip:'Drag map S/E handles or sliders below to isolate a segment',
-    stk_metrics:'Metrics (recalculated for crop)', stk_preview:'Sticker Preview',
+    stk_metrics:'Metrics (recalculated for crop)', stk_metricsCollapse:'Collapse', stk_metricsExpand:'Expand', stk_metricsSelected:'{n} selected', stk_preview:'Sticker Preview',
     stk_eleCalibBtn:'Calibrate Elev', stk_eleRestore:'Restore Elev', stk_eleApply:'Apply to Sticker',
     stk_eleManualDone:'Calibrated {n} track points and refreshed sticker', stk_eleRestored:'Original track elevations restored',
     stk_eleNoPts:'No track points available — override climb manually below',
@@ -2437,6 +2585,7 @@ const I18N = {
     stk_eleTagTrack:'Track elev calibrated', stk_eleTagManual:'Manual override', stk_eleTagBoth:'Track + manual override',
     stk_bgChecker:'Checker', stk_bgDark:'Dark', stk_bgLight:'Light', stk_bgPhoto:'Test on Photo', stk_changePhoto:'Change Photo',
     stk_wideOn:'Wider Canvas', stk_wideOff:'Standard Width',
+    stk_fullPreviewOn:'Fullscreen', stk_fullPreviewOff:'Exit Fullscreen',
     stk_tuneSticker:'Whole Sticker', stk_photoAspect:'Photo Ratio', stk_photoOrig:'Original',
     stk_tabStyle:'Style & Adjust', stk_tabCrop:'Map Crop & Metrics', stk_goCrop:'Crop / Metrics →', stk_goStyle:'← Back to Style',
     stk_photoNote:'Photo compose mode: drag sticker anywhere on photo & scroll to resize, then export or copy composed image below.',
@@ -2453,8 +2602,11 @@ const I18N = {
     stk_showRoute:'Route', stk_showStart:'Start', stk_showEnd:'End', stk_showDate:'Time', stk_showCps:'CPs',
     stk_tuneLbl:'Adjust', stk_tuneRoute:'Route', stk_tuneText:'Text', stk_tuneScale:'Size', stk_tuneX:'Pos X', stk_tuneY:'Pos Y', stk_tuneReset:'Reset', stk_tuneTip:'Drag on preview to move (snaps to center, Alt to bypass) · Scroll to resize',
     stk_snapX:'H-Centered', stk_snapY:'V-Centered', stk_snapBoth:'Centered',
-    stk_cpCard:'Route Checkpoints (CP)', stk_cpPh:'CP / Pass name', stk_cpAddS:'+ Add at S', stk_cpAddE:'+ Add at E',
-    stk_cpEmpty:'No embedded CPs — drag S/E handles or sliders to add one manually', stk_cpOut:'outside',
+    stk_cpCard:'Route Checkpoints (CP)', stk_cpPh:'CP / Start / End name', stk_cpPos:'CP Position', stk_cpAddCur:'+ Add at Pin', stk_cpAddS:'+ Add at S', stk_cpAddE:'+ Add at E',
+    stk_cpDefaultStart:'Start', stk_cpDefaultEnd:'End', stk_cpRename:'Rename CP', stk_cpRenameHint:'Click to rename',
+    stk_cpPickHint:'Drag slider, enter distance, or click the map / elevation profile above to place a CP anywhere',
+    stk_cpPickPin:'CP pin · {km}', stk_cpAddAtKm:'+ Add CP ({km})',
+    stk_cpEmpty:'No embedded CPs — use the slider, km input, or click the map/profile to add one', stk_cpOut:'outside',
     stk_export:'Export Transparent PNG', stk_copy:'Copy PNG',
     stk_exportOk:'Transparent PNG exported', stk_copyOk:'Transparent PNG copied to clipboard',
     stk_copyFail:'Copy failed', stk_copyUnsupported:'Clipboard image write unsupported here — use Export PNG',
@@ -2712,6 +2864,7 @@ function switchNav(nav){
   if(nav==='power'){ loadPowerCurve(); }   // 功率曲线：打开视图才懒加载
   if(nav==='coach'){ loadCoach(); }
   if(nav==='fit'){ /* FIT 工具无网络请求 */ if(typeof FitUI!=='undefined'&&typeof FitUI.ensureFs==='function') FitUI.ensureFs(); }
+  if(nav!=='sticker'&&typeof StickerUI!=='undefined'&&typeof StickerUI.toggleStageFullscreen==='function') StickerUI.toggleStageFullscreen(false);
   if(nav==='sticker'){ if(typeof StickerUI!=='undefined'&&typeof StickerUI.ensureVisible==='function') StickerUI.ensureVisible(); }
   if(nav==='trip'){ tripInit(); }   // 出行计划：进入时初始化日期与目的地
   if(nav==='settings'){ loadCredConfig(); }  // cred 是默认子tab，直接进入时也回填凭据
@@ -3740,11 +3893,23 @@ function renderMonthly(months, key, prev){
 }
 // 容器尺寸变化时按新宽度重绘（150ms 防抖），保证 1:1 渲染不拉伸
 let chartResizeTimer = null;
-// 活动引用弹窗：Esc / 点遮罩关闭（键盘可达性）
+// 活动引用弹窗：Esc / 点遮罩关闭（键盘可达性）；全屏桌面/浏览器窗口兜底 Esc 退出
 document.addEventListener('keydown', (e) => {
-  if(e.key !== 'Escape') return;
+  if(e.key !== 'Escape' && e.key !== 'Esc' && e.code !== 'Escape') return;
   const mask = document.getElementById('actPickMask');
-  if(mask && mask.classList.contains('show')) closeActPicker();
+  if(mask && mask.classList.contains('show')) { closeActPicker(); e.preventDefault(); }
+});
+window.addEventListener('keydown', (e) => {
+  if(e.defaultPrevented) return;
+  if(e.key !== 'Escape' && e.key !== 'Esc' && e.code !== 'Escape') return;
+  if(document.querySelector('.modal-mask.show') || document.querySelector('.tm-shell')) return;
+  if(document.fullscreenElement && typeof document.exitFullscreen === 'function') {
+    document.exitFullscreen().catch(()=>{});
+    return;
+  }
+  if(window.stravaDesktop && typeof window.stravaDesktop.exitOsFullscreen === 'function') {
+    window.stravaDesktop.exitOsFullscreen();
+  }
 });
 window.addEventListener('resize', ()=>{
   clearTimeout(chartResizeTimer);
@@ -4334,9 +4499,11 @@ function appConfirm(title, body, danger){
     const ok = document.getElementById('modalOk'), cancel = document.getElementById('modalCancel');
     ok.textContent = t('modal_ok'); cancel.textContent = t('modal_cancel');
     ok.className = 'btn ' + (danger ? 'danger' : 'primary');
-    const done = (v) => { mask.classList.remove('show'); ok.onclick = cancel.onclick = null; mask.onclick = null; resolve(v); };
+    const onKey = (e) => { if(e.key === 'Escape' || e.key === 'Esc' || e.code === 'Escape'){ e.preventDefault(); e.stopPropagation(); done(false); } };
+    const done = (v) => { document.removeEventListener('keydown', onKey, true); mask.classList.remove('show'); ok.onclick = cancel.onclick = null; mask.onclick = null; resolve(v); };
     ok.onclick = () => done(true); cancel.onclick = () => done(false);
     mask.onclick = (e) => { if(e.target === mask) done(false); };
+    document.addEventListener('keydown', onKey, true);
     mask.classList.add('show');
   });
 }
@@ -4351,9 +4518,11 @@ function appConfirm3(title, body, okText, thirdText, cancelText){
     const ok = document.getElementById('modalOk'), cancel = document.getElementById('modalCancel');
     ok.textContent = okText; cancel.textContent = cancelText; third.textContent = thirdText;
     ok.className = 'btn primary'; third.style.display = '';
-    const done = (v) => { mask.classList.remove('show'); ok.onclick = cancel.onclick = third.onclick = null; mask.onclick = null; third.style.display = 'none'; resolve(v); };
+    const onKey = (e) => { if(e.key === 'Escape' || e.key === 'Esc' || e.code === 'Escape'){ e.preventDefault(); e.stopPropagation(); done(false); } };
+    const done = (v) => { document.removeEventListener('keydown', onKey, true); mask.classList.remove('show'); ok.onclick = cancel.onclick = third.onclick = null; mask.onclick = null; third.style.display = 'none'; resolve(v); };
     ok.onclick = () => done('ok'); third.onclick = () => done('third'); cancel.onclick = () => done(false);
     mask.onclick = (e) => { if(e.target === mask) done(false); };
+    document.addEventListener('keydown', onKey, true);
     mask.classList.add('show');
   });
 }
@@ -6335,6 +6504,7 @@ function tripRenderGpxFileCard(){
   if(!tripGpx){
     card.style.display = 'none';
     if(drop){ drop.classList.remove('has-file'); drop.querySelector('b').textContent = t('trip_gpxDropTitle'); }
+    if(typeof StickerUI !== 'undefined' && typeof StickerUI.refreshStagedBadge === 'function') StickerUI.refreshStagedBadge();
     return;
   }
   card.style.display = 'flex';
@@ -6343,7 +6513,19 @@ function tripRenderGpxFileCard(){
   if(tripGpx.hasEle) parts.push('↑' + Math.round(tripGpx.elevGain) + ' m');
   document.getElementById('tripGpxMeta').textContent = parts.join(' · ');
   if(drop){ drop.classList.add('has-file'); drop.querySelector('b').textContent = t('trip_gpxReplaceHint'); }
+  if(typeof StickerUI !== 'undefined' && typeof StickerUI.refreshStagedBadge === 'function') StickerUI.refreshStagedBadge();
 }
+window.getTripGpxForSticker = function(){
+  if(!tripGpx || !tripGpx.xmlText) return null;
+  return {
+    fileName: tripGpx.fileName || 'route.gpx',
+    xmlText: tripGpx.xmlText,
+    pointsCount: tripGpx.points ? tripGpx.points.length : 0,
+    distanceKm: tripGpx.distanceKm || 0,
+    hasEle: !!tripGpx.hasEle,
+    elevGain: tripGpx.elevGain || 0,
+  };
+};
 function tripGpxReplace(){
   if(typeof TrackMap !== 'undefined') TrackMap.clear('tripMap');
   document.getElementById('tripGpxInput').click();

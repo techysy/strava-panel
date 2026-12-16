@@ -95,15 +95,17 @@ const GPX = (() => {
           if (Number.isFinite(ms)) pt.ts = ms / 1000;
         }
       }
-      if (inner.indexOf('<extensions') !== -1 || inner.indexOf('hr>') !== -1 || inner.indexOf('cad') !== -1 || inner.indexOf('power') !== -1 || inner.indexOf('watts') !== -1 || inner.indexOf('speed') !== -1) {
+      if (inner.indexOf('<extensions') !== -1 || inner.indexOf('hr>') !== -1 || inner.indexOf('cad') !== -1 || inner.indexOf('power') !== -1 || inner.indexOf('watts') !== -1 || inner.indexOf('speed') !== -1 || inner.indexOf('temp') !== -1) {
         const hr = extractNumTag(inner, /<(?:[\w.-]+:)?hr\b[^>]*>([\s\S]*?)<\/\s*(?:[\w.-]+:)?hr\s*>/i);
         const cad = extractNumTag(inner, /<(?:[\w.-]+:)?cad(?:ence)?\b[^>]*>([\s\S]*?)<\/\s*(?:[\w.-]+:)?cad(?:ence)?\s*>/i);
         const pw = extractNumTag(inner, /<(?:[\w.-]+:)?(?:power|watts)\b[^>]*>([\s\S]*?)<\/\s*(?:[\w.-]+:)?(?:power|watts)\s*>/i);
         const spd = extractNumTag(inner, /<(?:[\w.-]+:)?speed\b[^>]*>([\s\S]*?)<\/\s*(?:[\w.-]+:)?speed\s*>/i);
+        const temp = extractNumTag(inner, /<(?:[\w.-]+:)?a?temp\b[^>]*>([\s\S]*?)<\/\s*(?:[\w.-]+:)?a?temp\s*>/i);
         if (hr != null) pt.hr = hr;
         if (cad != null) pt.cad = cad;
         if (pw != null) pt.pw = pw;
         if (spd != null) pt.spd = spd;
+        if (temp != null) pt.temp = temp;
       }
       pts.push(pt);
     }
@@ -208,6 +210,7 @@ const GPX = (() => {
         if (s.cad != null) pt.cad = s.cad;
         if (s.pw != null) pt.pw = s.pw;
         if (s.spd != null) pt.spd = s.spd;
+        if (s.temp != null) pt.temp = s.temp;
         segPts.push(pt);
         points.push(pt);
       }
