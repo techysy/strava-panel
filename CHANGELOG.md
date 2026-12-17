@@ -2,6 +2,24 @@
 
 ---
 
+## v3.3.0 (2026-12-17)
+
+> 新增 Chrome MV3 Strava 浏览器贴纸扩展（页内 Shadow DOM 直出贴纸卡 + 独立工作台 Tab 地图裁切），零 OAuth 凭据打通本人与他人公开活动及路线页。
+
+### 🧩 Strava 浏览器贴纸扩展（Chrome MV3）
+- **页内直出贴纸卡（Shadow DOM）**：新增 `extension/` MV3 扩展包（仅声明 `storage` 权限），在 Strava 活动页（`/activities/:id`）与路线页（`/routes/:id`）的左侧栏 `nav.sidenav ul#pagenav.pagenav` 与 `section#heading` 后（兜底 `.activity-summary-container`）注入橙色折叠条与 Shadow DOM 直出卡，支持 SPA 路由切换，直接运行本地 Canvas 2D 渲染（21 套版式 / 14 套字体 / 配色 / 线宽 / 品牌标 / 指标开关 / 透明 PNG 复制与下载）。
+- **无凭据同源取数与专属联动**：同源抓取 `/activities/{id}/streams`（11 路通道，自动支持 `watts_calc` 估算功率与本人活动 `/export_gpx` 兜底）及 DOM 标题、运动类型、天气温度、地点文本与活动配图列表；路线页直读 `#__NEXT_DATA__`（支持 Google Polyline 与 `DrewsBadIdea` 高程解码）；后台 Service Worker 代理活动照片转 `dataURL`/`Blob` 防 Canvas taint，并内置 Photon → Nominatim → BigDataCloud 三源逆地理编码代理。
+- **独立完整工作台 Tab**：点击「地图裁切 / 完整工作室 ↗」通过 `chrome.storage.session` 传入数据并打开独立扩展工作台（完整复用 `sticker-web/`），支持 Leaflet S/E 地图赛段裁切、CP 打卡点定位管理、海拔校准及活动配图快捷试贴。
+
+### 🛠️ MV3 CSP 改造与扩展构建同步
+- **零内联事件改造**：将 `sticker-web/index.html` 与 `www/sticker-ui.js` 中共 123 处内联事件全面重构为 `addEventListener` / 事件委托，在 `www/trackmap.js` 补充 `localStorage` 安全访问保护；`www/sticker-ui.js` 新增 `StickerUI.importActivityPayload()`、`StickerUI.setPreviewPhotoUrl()` 与 `window.STICKER_GEO_RESOLVER` 扩展桥接钩子。
+- **单向同步打包与自动发版**：新增 `scripts/sync-extension.mjs`（串联 `sync-sticker-web.mjs` 同步 `extension/shared/` 与 `extension/studio/` 并支持 `--zip` 打包）与 `.github/workflows/build-extension.yml`（随 `v*` Tag 自动测试并上传扩展 zip 与校验和到 Release）。
+
+### ✅ 验证
+- `extension-selftest` 36 / `sticker-selftest` 472 / `ui-selftest` 176 / `gpx-selftest` 52 / `fit-selftest` 191 全绿。
+
+---
+
 ## v3.2.0 (2026-12-16)
 
 > 透明贴图独立站上线与深度移动端适配、路书 CP 起终点/中间点定位与原地重命名、FIT 裁剪/拆分撤销及多款 Strava 新版式。

@@ -1,0 +1,63 @@
+{
+  "manifest_version": 3,
+  "name": "SportSticker Studio for Strava",
+  "version": "3.3.0",
+  "description": "在 Strava 活动页与路线页一键生成透明数据贴纸（页内 Shadow DOM 直出 + 独立工作台地图裁切与照片合成）",
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "action": {
+    "default_title": "打开 SportSticker Studio 工作台",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "permissions": [
+    "storage"
+  ],
+  "host_permissions": [
+    "https://www.strava.com/*",
+    "https://*.strava.com/*",
+    "https://dgtzuqphqg23d.cloudfront.net/*",
+    "https://dgalywyr863hv.cloudfront.net/*",
+    "https://*.cloudfront.net/*",
+    "https://photon.komoot.io/*",
+    "https://nominatim.openstreetmap.org/*",
+    "https://api.bigdatacloud.net/*"
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.strava.com/*"
+      ],
+      "js": [
+        "shared/fit.js",
+        "shared/gpx.js",
+        "shared/sticker.js",
+        "content-strava.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "matches": [
+        "https://www.strava.com/*"
+      ],
+      "resources": [
+        "icons/*.png",
+        "studio/*"
+      ]
+    }
+  ]
+}

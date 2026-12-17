@@ -47,8 +47,9 @@ jobs:
             echo "| Windows | \`StravaPanel-win-Setup ${VERSION}.exe\`(NSIS,应用内自动更新)/ \`StravaPanel-win-Portable ${VERSION}.exe\`(便携版) |"
             echo "| macOS | \`StravaPanel-mac-Setup-${VERSION}-arm64.dmg\`(Apple 芯片)/ \`StravaPanel-mac-Setup-${VERSION}-x64.dmg\`(Intel),zip 同为对应架构,未公证,首次右键打开 |"
             echo "| npm CLI | \`npm i -g @techysy/strava-panel@${VERSION}\`(\`sp\` 命令) |"
+            echo "| Chrome 扩展 | \`sportsticker-strava-extension-v${VERSION}.zip\`(解压后在 \`chrome://extensions\` 开启开发者模式加载) |"
             echo
-            echo "校验和见 SHA256SUMS-fpk.txt / SHA256SUMS-windows.txt / SHA256SUMS-macos.txt。"
+            echo "校验和见 SHA256SUMS-fpk.txt / SHA256SUMS-windows.txt / SHA256SUMS-macos.txt / SHA256SUMS-extension.txt。"
             if [ -n "$PREV_TAG" ]; then
               echo
               echo "Full Changelog: https://github.com/$GITHUB_REPOSITORY/compare/${PREV_TAG}...${GITHUB_REF_NAME}"

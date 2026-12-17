@@ -181,6 +181,14 @@ const StickerUI = (() => {
     return typeof apiGet !== 'function';
   }
 
+  function hasGeoResolver() {
+    return typeof window !== 'undefined' && typeof window.STICKER_GEO_RESOLVER === 'function';
+  }
+
+  function canResolveLocation() {
+    return hasGeoResolver() || (!isStandaloneMode() && typeof apiGet === 'function');
+  }
+
   function isAppleTouchDevice() {
     if (typeof navigator === 'undefined') return false;
     const ua = String(navigator.userAgent || '');
@@ -249,7 +257,7 @@ const StickerUI = (() => {
   // ---- 拉取本地数据库年度/月度联动统计（离线或未配置时静默跳过）----
   async function enrichDbStats(item) {
     if (!item || !item.track || item.track.dbStats) return;
-    if (typeof apiGet !== 'function') return;
+    if (isStandaloneMode() || typeof apiGet !== 'function') return;
     try {
       if (typeof ensureApiToken === 'function') await ensureApiToken();
       const firstTs = item.fullStats?.startUnix;
@@ -471,6 +479,56 @@ const StickerUI = (() => {
     }
   }
 
+  function bindFileListEvents(box) {
+    if (!box || box._stkFileListBound || typeof box.addEventListener !== 'function') return;
+    box._stkFileListBound = true;
+    box.addEventListener('click', (e) => {
+      const target = e.target;
+      if (!target || typeof target.closest !== 'function') return;
+      const delBtn = target.closest('[data-stk-remove]');
+      if (delBtn && box.contains(delBtn)) {
+        e.stopPropagation();
+        remove(Number(delBtn.dataset.stkRemove));
+        return;
+      }
+      const actEl = target.closest('[data-stk-action]');
+      if (actEl && box.contains(actEl)) {
+        const act = actEl.dataset.stkAction;
+        if (act === 'demo') {
+          e.stopPropagation();
+          if (typeof window !== 'undefined' && typeof window.loadDemoStickerTrack === 'function') window.loadDemoStickerTrack();
+          return;
+        }
+        if (act === 'open-staged') {
+          e.stopPropagation();
+          openStagedPicker();
+          return;
+        }
+        if (act === 'open-db') {
+          e.stopPropagation();
+          openDbPicker();
+          return;
+        }
+        if (act === 'pick-files') {
+          pickFiles();
+          return;
+        }
+      }
+      const selEl = target.closest('[data-stk-select]');
+      if (selEl && box.contains(selEl)) {
+        selectFile(Number(selEl.dataset.stkSelect));
+      }
+    });
+    box.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      const target = e.target;
+      const addCard = target && typeof target.closest === 'function' ? target.closest('#stkAddCard[data-stk-action="pick-files"]') : null;
+      if (!addCard || !box.contains(addCard)) return;
+      e.preventDefault();
+      pickFiles();
+    });
+  }
+
   // ---- 文件列表与导入区 ----
   function addCardHtml() {
     const standalone = isStandaloneMode();
@@ -480,10 +538,10 @@ const StickerUI = (() => {
     const stagedSub = stagedCnt > 0 ? tr('stk_fromStagedSubCount', { n: stagedCnt }) : tr('stk_fromStagedSub');
     if (!tracks.length) {
       const dbBtn = standalone
-        ? (hasSample ? `<button type="button" class="btn" onclick="event.stopPropagation();window.loadDemoStickerTrack()"><svg class="ic" aria-hidden="true"><use href="#i-route"/></svg>${esc(tr('stk_trySample'))}</button>` : '')
-        : `<button type="button" class="btn" id="stkStagedEmptyBtn" onclick="event.stopPropagation();StickerUI.openStagedPicker()"><svg class="ic" aria-hidden="true"><use href="#i-file"/></svg>${esc(stagedLabel)}</button>
-           <button type="button" class="btn" onclick="event.stopPropagation();StickerUI.openDbPicker()"><svg class="ic" aria-hidden="true"><use href="#i-database"/></svg>${esc(tr('stk_fromDb'))}</button>`;
-      return `<div class="fit-empty" id="stkAddCard" onclick="StickerUI.pickFiles()" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();StickerUI.pickFiles()}">
+        ? (hasSample ? `<button type="button" class="btn" data-stk-action="demo"><svg class="ic" aria-hidden="true"><use href="#i-route"/></svg>${esc(tr('stk_trySample'))}</button>` : '')
+        : `<button type="button" class="btn" id="stkStagedEmptyBtn" data-stk-action="open-staged"><svg class="ic" aria-hidden="true"><use href="#i-file"/></svg>${esc(stagedLabel)}</button>
+           <button type="button" class="btn" data-stk-action="open-db"><svg class="ic" aria-hidden="true"><use href="#i-database"/></svg>${esc(tr('stk_fromDb'))}</button>`;
+      return `<div class="fit-empty" id="stkAddCard" data-stk-action="pick-files" role="button" tabindex="0">
         <div class="empty-icon"><svg class="ic" aria-hidden="true"><use href="#i-image"/></svg><span><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg></span></div>
         <h3>${esc(tr('stk_emptyTitle'))}</h3>
         <p>${esc(tr('stk_emptyBody'))}</p>
@@ -494,17 +552,17 @@ const StickerUI = (() => {
         <small><svg class="ic" aria-hidden="true"><use href="#i-key"/></svg>${esc(tr('fit_localNote'))}</small>
       </div>`;
     }
-    const stagedCard = standalone ? '' : `<div class="fit-file fit-add" id="stkStagedCard" onclick="StickerUI.openStagedPicker()" title="${esc(stagedSub)}">
+    const stagedCard = standalone ? '' : `<div class="fit-file fit-add" id="stkStagedCard" data-stk-action="open-staged" title="${esc(stagedSub)}">
       <svg class="ic" aria-hidden="true"><use href="#i-file"/></svg>
       <div class="fa-t" id="stkStagedCardTitle">${esc(stagedLabel)}</div>
       <div class="fa-s" id="stkStagedCardSub">${esc(stagedSub)}</div>
     </div>`;
-    const dbCard = standalone ? '' : `<div class="fit-file fit-add" onclick="StickerUI.openDbPicker()" title="${esc(tr('stk_fromDbSub'))}">
+    const dbCard = standalone ? '' : `<div class="fit-file fit-add" data-stk-action="open-db" title="${esc(tr('stk_fromDbSub'))}">
       <svg class="ic" aria-hidden="true"><use href="#i-database"/></svg>
       <div class="fa-t">${esc(tr('stk_fromDb'))}</div>
       <div class="fa-s">${esc(tr('stk_fromDbSub'))}</div>
     </div>`;
-    return `<div class="fit-file fit-add" id="stkAddCard" onclick="StickerUI.pickFiles()" title="${esc(tr('stk_addSub'))}">
+    return `<div class="fit-file fit-add" id="stkAddCard" data-stk-action="pick-files" title="${esc(tr('stk_addSub'))}">
       <svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg>
       <div class="fa-t">${esc(tr('stk_addCard'))}</div>
       <div class="fa-s">${esc(tr('stk_addSub'))}</div>
@@ -514,6 +572,7 @@ const StickerUI = (() => {
   function renderList() {
     const box = $('stkFileList');
     if (!box) return;
+    bindFileListEvents(box);
     const cur = getActive();
     const cards = tracks.map((item, idx) => {
       const tk = item.track;
@@ -531,13 +590,13 @@ const StickerUI = (() => {
       const durTxt = fs.moveTimeSec != null ? Sticker.fmtDuration(fs.moveTimeSec) : '-';
       const eleTxt = fs.elevGain != null && fs.elevGain > 0 ? ` · ↑${fs.elevGain}m` : '';
       const ptsTxt = tk.pts.length ? `${tk.pts.length} ${esc(tr('fit_tagPoints'))}` : esc(tr('stk_summaryOnly'));
-      return `<div class="fit-file${sel ? ' ff-selected' : ''}" onclick="StickerUI.selectFile(${idx})">
+      return `<div class="fit-file${sel ? ' ff-selected' : ''}" data-stk-select="${idx}">
         <div class="ff-main">
           <div class="ff-name" title="${esc(item.name)}">${esc(item.name)}</div>
           <div class="ff-meta">${ptsTxt} · ${durTxt} · ${fs.distanceKm.toFixed(2)} km${eleTxt}</div>
           <div class="ff-tags">${tags.join('')}</div>
         </div>
-        <button class="ff-del" onclick="StickerUI.remove(${idx}); event.stopPropagation();" title="${esc(tr('fit_remove'))}">×</button>
+        <button class="ff-del" data-stk-remove="${idx}" title="${esc(tr('fit_remove'))}">×</button>
       </div>`;
     }).join('');
     box.innerHTML = addCardHtml() + cards;
@@ -614,11 +673,45 @@ const StickerUI = (() => {
     }
   }
 
+  function bindStagedListEvents(listEl) {
+    if (!listEl || listEl._stkStagedBound || typeof listEl.addEventListener !== 'function') return;
+    listEl._stkStagedBound = true;
+    listEl.addEventListener('click', (e) => {
+      const target = e.target;
+      if (!target || typeof target.closest !== 'function') return;
+      const goFit = target.closest('[data-stk-action="go-fit"]');
+      if (goFit && listEl.contains(goFit)) {
+        closeStagedPicker();
+        if (typeof switchNav === 'function') switchNav('fit');
+        return;
+      }
+      const tripBtn = target.closest('[data-stk-action="import-trip"]');
+      if (tripBtn && listEl.contains(tripBtn)) {
+        importFromTripGpx();
+        return;
+      }
+      const fitBtn = target.closest('[data-stk-staged-fit]');
+      if (fitBtn && listEl.contains(fitBtn)) {
+        e.stopPropagation();
+        importFromFitStaged(Number(fitBtn.dataset.stkStagedFit), fitBtn.dataset.stkCrop === '1');
+      }
+    });
+    listEl.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      const target = e.target;
+      const itemEl = target && typeof target.closest === 'function' ? target.closest('.stk-staged-item[data-stk-staged-fit]') : null;
+      if (!itemEl || !listEl.contains(itemEl)) return;
+      e.preventDefault();
+      importFromFitStaged(Number(itemEl.dataset.stkStagedFit), itemEl.dataset.stkCrop === '1');
+    });
+  }
+
   function renderStagedList() {
     const listEl = $('stkStagedList');
     const cntEl = $('stkStagedCount');
     const allBtn = $('stkStagedImportAllBtn');
     if (!listEl) return;
+    bindStagedListEvents(listEl);
     const fitList = getStagedFitFiles();
     const tripGpx = getStagedTripGpx();
     const total = fitList.length + (tripGpx ? 1 : 0);
@@ -627,7 +720,7 @@ const StickerUI = (() => {
     if (!total) {
       listEl.innerHTML = `<div class="tt" style="padding:18px;text-align:center">
         <div style="margin-bottom:10px">${esc(tr('stk_stagedEmpty'))}</div>
-        <button type="button" class="btn btn-sm" onclick="StickerUI.closeStagedPicker();if(typeof switchNav==='function')switchNav('fit');">${esc(tr('stk_goFitTool'))}</button>
+        <button type="button" class="btn btn-sm" data-stk-action="go-fit">${esc(tr('stk_goFitTool'))}</button>
       </div>`;
       return;
     }
@@ -645,12 +738,9 @@ const StickerUI = (() => {
         if (s.has?.power) badges.push(`<b class="stk-st-tag">${esc(tr('fit_stripPower'))}</b>`);
         if (s.has?.hr) badges.push(`<b class="stk-st-tag">${esc(tr('fit_stripHr'))}</b>`);
         const rawBtn = f.hasCropDraft
-          ? `<button type="button" class="btn btn-sm" style="margin-left:auto;flex:none" onclick="event.stopPropagation();StickerUI.importFromFitStaged(${Number(f.id)}, false)">${esc(tr('stk_stagedImportFull'))}</button>`
+          ? `<button type="button" class="btn btn-sm" style="margin-left:auto;flex:none" data-stk-staged-fit="${Number(f.id)}" data-stk-crop="0">${esc(tr('stk_stagedImportFull'))}</button>`
           : '';
-        const mainAction = f.hasCropDraft
-          ? `StickerUI.importFromFitStaged(${Number(f.id)}, true)`
-          : `StickerUI.importFromFitStaged(${Number(f.id)}, false)`;
-        parts.push(`<div class="act-pick-item stk-staged-item" role="button" tabindex="0" onclick="${mainAction}" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();${mainAction}}">
+        parts.push(`<div class="act-pick-item stk-staged-item" role="button" tabindex="0" data-stk-staged-fit="${Number(f.id)}" data-stk-crop="${f.hasCropDraft ? '1' : '0'}">
           <div style="display:flex;align-items:center;gap:8px;width:100%">
             <div style="flex:1;min-width:0">
               <div class="ap-name" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
@@ -666,7 +756,7 @@ const StickerUI = (() => {
     if (tripGpx) {
       parts.push(`<div class="tt" style="font-weight:700;padding:10px 2px 6px">${esc(tr('stk_stagedTripGroup'))}</div>`);
       const ele = tripGpx.hasEle ? ` · ↑${Math.round(tripGpx.elevGain || 0)}m` : '';
-      parts.push(`<button type="button" class="act-pick-item" onclick="StickerUI.importFromTripGpx()">
+      parts.push(`<button type="button" class="act-pick-item" data-stk-action="import-trip">
         <span class="ap-name">${esc(tripGpx.fileName || 'route.gpx')}</span>
         <span class="ap-meta">${tripGpx.pointsCount || 0} ${esc(tr('fit_tagPoints'))} · ${Number(tripGpx.distanceKm || 0).toFixed(2)} km${ele}</span>
       </button>`);
@@ -745,12 +835,24 @@ const StickerUI = (() => {
     if (mask) mask.classList.remove('show');
   }
 
+  function bindDbListEvents(listEl) {
+    if (!listEl || listEl._stkDbBound || typeof listEl.addEventListener !== 'function') return;
+    listEl._stkDbBound = true;
+    listEl.addEventListener('click', (e) => {
+      const btn = e.target && typeof e.target.closest === 'function' ? e.target.closest('[data-stk-db-id]') : null;
+      if (btn && listEl.contains(btn)) {
+        importDbActivity(Number(btn.dataset.stkDbId));
+      }
+    });
+  }
+
   function searchDbActivities(q) {
     clearTimeout(dbSearchTimer);
     dbSearchTimer = setTimeout(async () => {
       const listEl = $('stkDbList');
       const cntEl = $('stkDbCount');
       if (!listEl || typeof apiGet !== 'function') return;
+      bindDbListEvents(listEl);
       try {
         if (typeof ensureApiToken === 'function') await ensureApiToken();
         const qs = '?limit=40' + (q ? '&search=' + encodeURIComponent(q) : '');
@@ -767,7 +869,7 @@ const StickerUI = (() => {
           const dur = Sticker.fmtDuration(Number(a.moving_time || 0));
           const dt = String(a.start_date_local || a.start_date || '').slice(0, 10);
           const pw = a.average_watts ? ` · ${Math.round(a.average_watts)}W` : '';
-          return `<button type="button" class="act-pick-item" onclick="StickerUI.importDbActivity(${Number(a.id)})">
+          return `<button type="button" class="act-pick-item" data-stk-db-id="${Number(a.id)}">
             <span class="ap-name">${esc(a.name || ('#' + a.id))}</span>
             <span class="ap-meta">${esc(dt)} · ${esc(a.type || '')} · ${km} km · ${dur} · ↑${ele}m${pw}</span>
           </button>`;
@@ -776,6 +878,89 @@ const StickerUI = (() => {
         listEl.innerHTML = `<div class="tt" style="padding:18px;text-align:center">${esc(e.message || e)}</div>`;
       }
     }, 120);
+  }
+
+  function importActivityPayload(payload, opts = {}) {
+    if (!payload || !payload.activity) return false;
+    try {
+      const track = Sticker.parseDbActivity(payload);
+      const displayName = opts.displayName || payload.displayName || payload.activity?.name || `Activity #${payload.activity?.id || ''}`.trim();
+      const item = createTrackItem(displayName, track);
+      if (payload.extras && typeof payload.extras === 'object') {
+        const ex = payload.extras;
+        if (ex.tempOverride != null && Number.isFinite(Number(ex.tempOverride))) {
+          item.tempOverride = Number(ex.tempOverride);
+        }
+        if (typeof ex.startTimeText === 'string' && ex.startTimeText.trim()) {
+          item.startTimeText = ex.startTimeText.trim();
+        }
+        if (typeof ex.locationName === 'string' && ex.locationName.trim()) {
+          item.locationName = ex.locationName.trim();
+          const byStyle = ensureLocByStyle(item);
+          byStyle.regionCity.name = item.locationName;
+          byStyle.regionCity.dirty = true;
+        }
+        if (typeof ex.locationRegion === 'string' && ex.locationRegion.trim()) {
+          item.locationRegion = ex.locationRegion.trim();
+          const byStyle = ensureLocByStyle(item);
+          byStyle.regionCity.region = item.locationRegion;
+          byStyle.regionCity.dirty = true;
+        }
+      }
+      tracks.push(item);
+      activeId = item.id;
+      cfg.title = track.title || '';
+      if (opts.preset && typeof Sticker !== 'undefined' && Array.isArray(Sticker.PRESETS) && Sticker.PRESETS.some(p => p.id === opts.preset)) {
+        cfg.preset = opts.preset;
+      } else if (!track.hasGps && cfg.preset === 'climb') {
+        cfg.preset = 'classic';
+      }
+      if (opts.unit === 'imperial' || opts.unit === 'metric') {
+        cfg.unit = opts.unit;
+      }
+      if (opts.font) cfg.font = opts.font;
+      if (opts.routeColor) cfg.routeColor = resolveRc(opts.routeColor);
+      if (opts.textTheme) cfg.textTheme = opts.textTheme;
+      if (opts.lineWidth) cfg.lineWidth = Number(opts.lineWidth) || cfg.lineWidth;
+      if (opts.brandStyle) cfg.brandStyle = opts.brandStyle;
+      if (opts.photoUrl) {
+        setPreviewPhotoUrl(opts.photoUrl, { skipRender: true });
+      }
+      if (!opts.skipEnrich && !isStandaloneMode()) enrichDbStats(item);
+      if (track.hasGps && canResolveLocation() && !item.locationName) {
+        maybeAutoResolveLocation(item, false);
+      }
+      renderAll(true);
+      return true;
+    } catch (e) {
+      notify(tr('fit_parseFail') + ': ' + (e.message || e), false);
+      return false;
+    }
+  }
+
+  function setPreviewPhotoUrl(url, opts = {}) {
+    if (!url) return false;
+    if (cfg.previewBgUrl && cfg.previewBgUrl.startsWith('blob:') && cfg.previewBgUrl !== url) {
+      try { URL.revokeObjectURL(cfg.previewBgUrl); } catch {}
+    }
+    photoSize = { w: 0, h: 0 };
+    cfg.previewBgUrl = url;
+    cfg.previewBg = 'photo';
+    cfg.editTarget = 'sticker';
+    inspectorTab = 'style';
+    widePreview = true;
+    if (!opts.skipRender) {
+      const item = getActive();
+      if (item) {
+        renderControls(item);
+        if (typeof requestAnimationFrame === 'function') {
+          requestAnimationFrame(() => syncPhotoStageUi());
+        } else {
+          syncPhotoStageUi();
+        }
+      }
+    }
+    return true;
   }
 
   async function importDbActivity(id) {
@@ -983,11 +1168,35 @@ const StickerUI = (() => {
       bar.className = 'fit-cropbar';
       bar.innerHTML = '<span class="fc-t"></span><span class="fc-meta"></span>'
         + '<span class="stk-fs-cp">'
-        + '<input type="text" id="stkFsCpName" class="fo-name" style="min-width:96px;max-width:140px;padding:3px 7px" onkeydown="if(event.key===\'Enter\'){event.preventDefault();StickerUI.addCpAt(\'cursor\',null,\'stkFsCpName\');}">'
-        + '<button type="button" class="btn primary fc-cp-add" onclick="StickerUI.addCpAt(\'cursor\',null,\'stkFsCpName\')" style="padding:4px 9px"></button>'
+        + '<input type="text" id="stkFsCpName" class="fo-name" style="min-width:96px;max-width:140px;padding:3px 7px">'
+        + '<button type="button" class="btn primary fc-cp-add" style="padding:4px 9px"></button>'
         + '</span>'
-        + '<button type="button" class="btn fc-reset" onclick="StickerUI.resetCrop()" style="padding:4px 10px"></button>'
-        + '<button type="button" class="btn fc-done" onclick="const s=TrackMap.state(\'stkMap\');if(s)TrackMap.toggleFullscreen(s);" style="padding:4px 10px"></button>';
+        + '<button type="button" class="btn fc-reset" style="padding:4px 10px"></button>'
+        + '<button type="button" class="btn fc-done" style="padding:4px 10px"></button>';
+      const fsCpInp = bar.querySelector('#stkFsCpName');
+      if (fsCpInp && typeof fsCpInp.addEventListener === 'function') {
+        fsCpInp.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            addCpAt('cursor', null, 'stkFsCpName');
+          }
+        });
+      }
+      const fsAddBtn = bar.querySelector('.fc-cp-add');
+      if (fsAddBtn && typeof fsAddBtn.addEventListener === 'function') {
+        fsAddBtn.addEventListener('click', () => addCpAt('cursor', null, 'stkFsCpName'));
+      }
+      const fsRstBtn = bar.querySelector('.fc-reset');
+      if (fsRstBtn && typeof fsRstBtn.addEventListener === 'function') {
+        fsRstBtn.addEventListener('click', () => resetCrop());
+      }
+      const fsDoneBtn = bar.querySelector('.fc-done');
+      if (fsDoneBtn && typeof fsDoneBtn.addEventListener === 'function') {
+        fsDoneBtn.addEventListener('click', () => {
+          const s = TrackMap.state('stkMap');
+          if (s) TrackMap.toggleFullscreen(s);
+        });
+      }
       head.appendChild(bar);
     }
     const tEl = bar.querySelector('.fc-t');
@@ -1423,14 +1632,49 @@ const StickerUI = (() => {
     locationStamp: '<svg viewBox="0 0 20 16" width="18" height="14" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 5.5h12M3 9h14M4 12.2h4M13 12.2h3" stroke-linecap="round"/></svg>',
   };
 
+  function bindControlListEvents(presetsEl, brandEl, fontEl, colorsEl) {
+    if (presetsEl && !presetsEl._stkBound && typeof presetsEl.addEventListener === 'function') {
+      presetsEl._stkBound = true;
+      presetsEl.addEventListener('click', (e) => {
+        const btn = e.target && typeof e.target.closest === 'function' ? e.target.closest('[data-stk-preset]') : null;
+        if (btn && presetsEl.contains(btn)) setPreset(btn.dataset.stkPreset);
+      });
+    }
+    if (brandEl && !brandEl._stkBound && typeof brandEl.addEventListener === 'function') {
+      brandEl._stkBound = true;
+      brandEl.addEventListener('click', (e) => {
+        const btn = e.target && typeof e.target.closest === 'function' ? e.target.closest('[data-stk-brand]') : null;
+        if (btn && brandEl.contains(btn)) setBrand(btn.dataset.stkBrand);
+      });
+    }
+    if (fontEl && !fontEl._stkBound && typeof fontEl.addEventListener === 'function') {
+      fontEl._stkBound = true;
+      fontEl.addEventListener('click', (e) => {
+        const btn = e.target && typeof e.target.closest === 'function' ? e.target.closest('[data-stk-font]') : null;
+        if (btn && fontEl.contains(btn)) setFont(btn.dataset.stkFont);
+      });
+    }
+    if (colorsEl && !colorsEl._stkBound && typeof colorsEl.addEventListener === 'function') {
+      colorsEl._stkBound = true;
+      colorsEl.addEventListener('click', (e) => {
+        const btn = e.target && typeof e.target.closest === 'function' ? e.target.closest('[data-stk-color]') : null;
+        if (btn && colorsEl.contains(btn)) setColor(btn.dataset.stkColor);
+      });
+    }
+  }
+
   function renderControls(item) {
     const lang = langCode();
     const presetsEl = $('stkPresetList');
+    const brandEl = $('stkBrandList');
+    const fontEl = $('stkFontList');
+    const colorsEl = $('stkColorList');
+    bindControlListEvents(presetsEl, brandEl, fontEl, colorsEl);
     if (presetsEl) {
       presetsEl.innerHTML = Sticker.PRESETS.map(p => {
         const name = lang === 'en' ? p.en : p.zh;
         const ic = PRESET_ICONS[p.id] || PRESET_ICONS.badge;
-        return `<button type="button" class="stk-preset-opt${cfg.preset === p.id ? ' on' : ''}" onclick="StickerUI.setPreset('${p.id}')" title="${esc(name)}"><span class="stk-p-ic" aria-hidden="true">${ic}</span><span class="stk-p-name">${esc(name)}</span></button>`;
+        return `<button type="button" class="stk-preset-opt${cfg.preset === p.id ? ' on' : ''}" data-stk-preset="${p.id}" title="${esc(name)}"><span class="stk-p-ic" aria-hidden="true">${ic}</span><span class="stk-p-name">${esc(name)}</span></button>`;
       }).join('');
     }
     const presetCurEl = $('stkPresetCur');
@@ -1438,18 +1682,16 @@ const StickerUI = (() => {
       const curP = Sticker.PRESETS.find(p => p.id === cfg.preset) || Sticker.PRESETS[0];
       presetCurEl.textContent = `${lang === 'en' ? curP.en : curP.zh} · ${Sticker.PRESETS.length}${lang === 'en' ? '' : ' 款'}`;
     }
-    const brandEl = $('stkBrandList');
     if (brandEl) {
       brandEl.innerHTML = Sticker.BRAND_STYLES.map(b =>
-        `<button type="button" class="stk-pill${cfg.brandStyle === b.id ? ' on' : ''}" onclick="StickerUI.setBrand('${b.id}')">${esc(lang === 'en' ? b.en : b.zh)}</button>`
+        `<button type="button" class="stk-pill${cfg.brandStyle === b.id ? ' on' : ''}" data-stk-brand="${b.id}">${esc(lang === 'en' ? b.en : b.zh)}</button>`
       ).join('');
     }
-    const fontEl = $('stkFontList');
     if (fontEl) {
       fontEl.innerHTML = Sticker.FONTS.map(f => {
         const name = lang === 'en' ? f.en : f.zh;
         const st = `font-family:${esc(f.family)};font-weight:${f.w || '700'};font-style:${f.style || 'normal'};letter-spacing:${f.tracking ? (f.tracking + 'em') : '0'}`;
-        return `<button type="button" class="stk-font-opt${cfg.font === f.id ? ' on' : ''}" onclick="StickerUI.setFont('${f.id}')" title="${esc(name)}"><span class="stk-f-sample" style="${st}">${esc(f.sample || '42.8km')}</span><span class="stk-f-name">${esc(name)}</span></button>`;
+        return `<button type="button" class="stk-font-opt${cfg.font === f.id ? ' on' : ''}" data-stk-font="${f.id}" title="${esc(name)}"><span class="stk-f-sample" style="${st}">${esc(f.sample || '42.8km')}</span><span class="stk-f-name">${esc(name)}</span></button>`;
       }).join('');
     }
     const fontCurEl = $('stkFontCur');
@@ -1457,13 +1699,12 @@ const StickerUI = (() => {
       const curF = Sticker.FONTS.find(f => f.id === cfg.font) || Sticker.FONTS[0];
       fontCurEl.textContent = `${lang === 'en' ? curF.en : curF.zh} · ${Sticker.FONTS.length}${lang === 'en' ? '' : ' 款'}`;
     }
-    const colorsEl = $('stkColorList');
     if (colorsEl) {
       if (!colorsEl.children.length || colorsEl.dataset.lang !== lang) {
         colorsEl.dataset.lang = lang;
         colorsEl.innerHTML = Sticker.COLORS.map(c => {
           const title = lang === 'en' ? (c.en || c.zh) : c.zh;
-          return `<button type="button" class="stk-swatch" data-stk-color="${c.id}" onclick="StickerUI.setColor('${c.id}')" title="${esc(title)}" style="background:${c.hex}"></button>`;
+          return `<button type="button" class="stk-swatch" data-stk-color="${c.id}" title="${esc(title)}" style="background:${c.hex}"></button>`;
         }).join('');
       }
     }
@@ -1515,9 +1756,21 @@ const StickerUI = (() => {
     return metricsCollapsed;
   }
 
+  function bindMetricCheckEvents(box) {
+    if (!box || box._stkMetricBound || typeof box.addEventListener !== 'function') return;
+    box._stkMetricBound = true;
+    box.addEventListener('change', (e) => {
+      const inp = e.target;
+      if (inp && inp.dataset && inp.dataset.stkMetric) {
+        toggleMetric(inp.dataset.stkMetric, inp.checked);
+      }
+    });
+  }
+
   function renderMetricToggles(item, stats) {
     const box = $('stkMetricChecks');
     if (!box) { syncMetricsCollapseUi(); return; }
+    bindMetricCheckEvents(box);
     const lang = langCode();
     const isFoot = item.track.sport === 'running' || item.track.sport === 'walking' || item.track.sport === 'hiking';
     const speedKey = cfg.speedMode === 'pace' ? 'pace' : (cfg.speedMode === 'speed' ? 'speed' : (isFoot ? 'pace' : 'speed'));
@@ -1530,7 +1783,7 @@ const StickerUI = (() => {
       const checked = cfg.metrics.includes(activeKey) || cfg.metrics.includes(k);
       if (checked) checkedCount++;
       return `<label class="stk-mchip${checked ? ' on' : ''}">
-        <input type="checkbox" ${checked ? 'checked' : ''} onchange="StickerUI.toggleMetric('${k}', this.checked)">
+        <input type="checkbox" data-stk-metric="${k}" ${checked ? 'checked' : ''}>
         <span>${esc(val.label)}</span><b>${esc(val.text)}</b>
       </label>`;
     }).filter(Boolean).join('');
@@ -1602,10 +1855,79 @@ const StickerUI = (() => {
     return 'CP' + nextNum;
   }
 
+  function bindCpBoxEvents(box) {
+    if (!box || box._stkCpBound || typeof box.addEventListener !== 'function') return;
+    box._stkCpBound = true;
+    box.addEventListener('pointerdown', (e) => {
+      const target = e.target;
+      if (!target || typeof target.closest !== 'function') return;
+      const okOrCancel = target.closest('.stk-cp-ok, .stk-cp-cancel');
+      if (okOrCancel && box.contains(okOrCancel)) {
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
+      const nameOrEdit = target.closest('.stk-cp-name, .stk-cp-edit');
+      if (nameOrEdit && box.contains(nameOrEdit) && $('stkCpRenameInp')) {
+        e.preventDefault();
+      }
+    });
+    box.addEventListener('click', (e) => {
+      const target = e.target;
+      if (!target || typeof target.closest !== 'function') return;
+      const actEl = target.closest('[data-stk-cp-act]');
+      if (!actEl || !box.contains(actEl)) return;
+      const act = actEl.dataset.stkCpAct;
+      const cpId = actEl.dataset.cpId;
+      if (act === 'remove') {
+        e.preventDefault();
+        e.stopPropagation();
+        removeCp(cpId);
+      } else if (act === 'ok') {
+        e.preventDefault();
+        e.stopPropagation();
+        const inp = $('stkCpRenameInp');
+        commitRenameCp(cpId, inp ? inp.value : '');
+      } else if (act === 'cancel') {
+        e.preventDefault();
+        e.stopPropagation();
+        cancelRenameCp();
+      } else if (act === 'rename') {
+        startRenameCp(cpId);
+      }
+    });
+    box.addEventListener('change', (e) => {
+      const inp = e.target;
+      if (inp && inp.dataset && inp.dataset.stkCpAct === 'toggle') {
+        toggleCp(inp.dataset.cpId, inp.checked);
+      }
+    });
+    box.addEventListener('keydown', (e) => {
+      const inp = e.target;
+      if (!inp || inp.id !== 'stkCpRenameInp') return;
+      const cpId = inp.dataset?.cpRename;
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        e.stopPropagation();
+        commitRenameCp(cpId, inp.value);
+      } else if (e.key === 'Escape' || e.key === 'Esc') {
+        e.preventDefault();
+        e.stopPropagation();
+        cancelRenameCp();
+      }
+    });
+    box.addEventListener('focusout', (e) => {
+      const inp = e.target;
+      if (!inp || inp.id !== 'stkCpRenameInp') return;
+      commitRenameCp(inp.dataset?.cpRename, inp.value);
+    });
+  }
+
   function renderCpBox(item, stats) {
     const card = $('stkCpCard');
     const box = $('stkCpList');
     if (!box) return;
+    bindCpBoxEvents(box);
     if (card) card.style.display = item.track.pts.length > 1 ? '' : 'none';
     syncCpLocator(item, stats);
     const cps = item && item.track && Array.isArray(item.track.cps) ? item.track.cps : [];
@@ -1627,22 +1949,22 @@ const StickerUI = (() => {
       const dStr = d != null ? (unitImp ? (d * 0.621371).toFixed(1) + 'mi' : d.toFixed(1) + 'km') : '';
       const kmTxt = inRange && dStr ? dStr : (!inRange ? `(${tr('stk_cpOut')})` : '');
       const delBtn = cp.manual
-        ? `<button type="button" class="stk-cp-del" onclick="StickerUI.removeCp('${esc(cp.id)}'); event.preventDefault(); event.stopPropagation();" title="${esc(tr('fit_remove'))}" aria-label="${esc(tr('fit_remove'))}">×</button>`
+        ? `<button type="button" class="stk-cp-del" data-stk-cp-act="remove" data-cp-id="${esc(cp.id)}" title="${esc(tr('fit_remove'))}" aria-label="${esc(tr('fit_remove'))}">×</button>`
         : '';
       if (isEditing) {
         return `<div class="stk-mchip stk-cp-chip editing${checked && inRange ? ' on' : ''}" data-cp-id="${esc(cp.id)}" style="${inRange ? '' : 'opacity:.5'}">
-          <input type="checkbox" ${checked ? 'checked' : ''} onchange="StickerUI.toggleCp('${esc(cp.id)}', this.checked)" aria-label="${esc(cp.name)}">
-          <input type="text" id="stkCpRenameInp" class="stk-cp-rename-inp" data-cp-rename="${esc(cp.id)}" value="${esc(cp.name)}" maxlength="40" placeholder="${esc(tr('stk_cpPh'))}" onkeydown="if(event.key==='Enter'){event.preventDefault();event.stopPropagation();StickerUI.commitRenameCp('${esc(cp.id)}',this.value);}else if(event.key==='Escape'||event.key==='Esc'){event.preventDefault();event.stopPropagation();StickerUI.cancelRenameCp();}" onblur="StickerUI.commitRenameCp('${esc(cp.id)}',this.value)">
+          <input type="checkbox" data-stk-cp-act="toggle" data-cp-id="${esc(cp.id)}" ${checked ? 'checked' : ''} aria-label="${esc(cp.name)}">
+          <input type="text" id="stkCpRenameInp" class="stk-cp-rename-inp" data-cp-rename="${esc(cp.id)}" value="${esc(cp.name)}" maxlength="40" placeholder="${esc(tr('stk_cpPh'))}">
           ${kmTxt ? `<b>${esc(kmTxt)}</b>` : ''}
-          <button type="button" class="stk-cp-act stk-cp-ok" onpointerdown="event.preventDefault();event.stopPropagation();" onclick="const el=document.getElementById('stkCpRenameInp');StickerUI.commitRenameCp('${esc(cp.id)}',el?el.value:'');event.preventDefault();event.stopPropagation();" title="${esc(tr('modal_save'))}" aria-label="${esc(tr('modal_save'))}">✓</button>
-          <button type="button" class="stk-cp-act stk-cp-cancel" onpointerdown="event.preventDefault();event.stopPropagation();" onclick="StickerUI.cancelRenameCp();event.preventDefault();event.stopPropagation();" title="${esc(tr('modal_cancel'))}" aria-label="${esc(tr('modal_cancel'))}">✕</button>
+          <button type="button" class="stk-cp-act stk-cp-ok" data-stk-cp-act="ok" data-cp-id="${esc(cp.id)}" title="${esc(tr('modal_save'))}" aria-label="${esc(tr('modal_save'))}">✓</button>
+          <button type="button" class="stk-cp-act stk-cp-cancel" data-stk-cp-act="cancel" data-cp-id="${esc(cp.id)}" title="${esc(tr('modal_cancel'))}" aria-label="${esc(tr('modal_cancel'))}">✕</button>
         </div>`;
       }
       return `<div class="stk-mchip stk-cp-chip${checked && inRange ? ' on' : ''}" data-cp-id="${esc(cp.id)}" style="${inRange ? '' : 'opacity:.5'}">
-        <input type="checkbox" ${checked ? 'checked' : ''} onchange="StickerUI.toggleCp('${esc(cp.id)}', this.checked)" aria-label="${esc(cp.name)}">
-        <button type="button" class="stk-cp-name" onpointerdown="if(document.getElementById('stkCpRenameInp'))event.preventDefault();" onclick="StickerUI.startRenameCp('${esc(cp.id)}')" title="${esc(tr('stk_cpRenameHint'))}"><span>${esc(cp.name)}</span></button>
+        <input type="checkbox" data-stk-cp-act="toggle" data-cp-id="${esc(cp.id)}" ${checked ? 'checked' : ''} aria-label="${esc(cp.name)}">
+        <button type="button" class="stk-cp-name" data-stk-cp-act="rename" data-cp-id="${esc(cp.id)}" title="${esc(tr('stk_cpRenameHint'))}"><span>${esc(cp.name)}</span></button>
         ${kmTxt ? `<b>${esc(kmTxt)}</b>` : ''}
-        <button type="button" class="stk-cp-act stk-cp-edit" onpointerdown="if(document.getElementById('stkCpRenameInp'))event.preventDefault();" onclick="StickerUI.startRenameCp('${esc(cp.id)}')" title="${esc(tr('stk_cpRename'))}" aria-label="${esc(tr('stk_cpRename'))}">${CP_EDIT_SVG}</button>
+        <button type="button" class="stk-cp-act stk-cp-edit" data-stk-cp-act="rename" data-cp-id="${esc(cp.id)}" title="${esc(tr('stk_cpRename'))}" aria-label="${esc(tr('stk_cpRename'))}">${CP_EDIT_SVG}</button>
         ${delBtn}
       </div>`;
     }).join('');
@@ -2195,7 +2517,7 @@ const StickerUI = (() => {
     const tmBox = $('stkExtraTimeBox'); if (tmBox) tmBox.style.display = showTime ? '' : 'none';
     const lBox = $('stkExtraLocBox'); if (lBox) lBox.style.display = showLoc ? '' : 'none';
     const geoBtn = $('stkLocResolveBtn');
-    if (geoBtn) geoBtn.style.display = (showLoc && !isStandaloneMode() && item?.track?.hasGps) ? '' : 'none';
+    if (geoBtn) geoBtn.style.display = (showLoc && canResolveLocation() && item?.track?.hasGps) ? '' : 'none';
 
     const tInp = $('stkTempInput');
     if (tInp) {
@@ -2288,7 +2610,7 @@ const StickerUI = (() => {
     saveLocStyle(next);
     if (item) {
       syncItemLocationStyle(item, next);
-      if (!item.locationName && !item._geoResolved && !isStandaloneMode() && item.track?.hasGps) {
+      if (!item.locationName && !item._geoResolved && canResolveLocation() && item.track?.hasGps) {
         maybeAutoResolveLocation(item, false);
       }
     }
@@ -2297,8 +2619,7 @@ const StickerUI = (() => {
   }
 
   async function maybeAutoResolveLocation(item, force = false) {
-    if (!item || !item.track || !item.track.hasGps || isStandaloneMode()) return;
-    if (typeof apiGet !== 'function') return;
+    if (!item || !item.track || !item.track.hasGps || !canResolveLocation()) return;
     if (item._geoBusy) return;
     if (!force) {
       const byStyle = ensureLocByStyle(item);
@@ -2313,9 +2634,14 @@ const StickerUI = (() => {
     const btn = $('stkLocResolveBtn');
     if (btn) btn.disabled = true;
     try {
-      if (typeof ensureApiToken === 'function') await ensureApiToken();
-      const qs = `?lat=${encodeURIComponent(pts[idx].lat.toFixed(5))}&lon=${encodeURIComponent(pts[idx].lon.toFixed(5))}&lang=${encodeURIComponent(langCode())}`;
-      const res = await apiGet('/api/sticker/reverse-geocode' + qs);
+      let res;
+      if (hasGeoResolver()) {
+        res = await window.STICKER_GEO_RESOLVER(pts[idx].lat, pts[idx].lon, langCode());
+      } else {
+        if (typeof ensureApiToken === 'function') await ensureApiToken();
+        const qs = `?lat=${encodeURIComponent(pts[idx].lat.toFixed(5))}&lon=${encodeURIComponent(pts[idx].lon.toFixed(5))}&lang=${encodeURIComponent(langCode())}`;
+        res = await apiGet('/api/sticker/reverse-geocode' + qs);
+      }
       if (res && applyGeoToItem(item, res, force)) {
         if (getActive()?.id === item.id) {
           syncExtraPresetFields(item, lastStats);
@@ -2954,6 +3280,8 @@ const StickerUI = (() => {
     closeDbPicker,
     searchDbActivities,
     importDbActivity,
+    importActivityPayload,
+    setPreviewPhotoUrl,
     selectFile,
     remove,
     clearAll,
@@ -3011,7 +3339,7 @@ const StickerUI = (() => {
     ensureVisible,
     relang: () => {
       const item = getActive();
-      if (cfg.preset === 'locationStamp' && item && item._geoResolved && item._geoLang !== langCode() && !isStandaloneMode()) {
+      if (cfg.preset === 'locationStamp' && item && item._geoResolved && item._geoLang !== langCode() && canResolveLocation()) {
         const byStyle = ensureLocByStyle(item);
         const cur = byStyle[normalizeLocationStyle(cfg.locationStyle)];
         if (!cur?.dirty) maybeAutoResolveLocation(item, true);

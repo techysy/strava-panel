@@ -99,8 +99,11 @@ const TrackMap = (() => {
       dragging: true, doubleClickZoom: true,
       zoomSnap: 1, zoomDelta: 1, wheelPxPerZoomLevel: 120,
     });
-    // 默认浅色（Esri 素底，不花）；偏好键 sp-tiles（旧键 sp-map-tiles 作废）
-    st = { map, layers: [], tile: null, tileKey: localStorage.getItem('sp-tiles') || 'light', markers: [], cropHandles: [], cutMarkers: [], fullscreen: false, savedView: null };
+    let savedTileKey = 'light';
+    try {
+      if (typeof localStorage !== 'undefined') savedTileKey = localStorage.getItem('sp-tiles') || 'light';
+    } catch {}
+    st = { map, layers: [], tile: null, tileKey: savedTileKey, markers: [], cropHandles: [], cutMarkers: [], fullscreen: false, savedView: null };
     maps.set(id, st);
     setTile(st, st.tileKey);
     buildZoomCtl(st);
