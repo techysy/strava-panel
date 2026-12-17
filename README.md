@@ -9,7 +9,7 @@
 >
 > Strava cycling panel — credential management, auto token refresh, riding stats visualization + **standalone transparent stats sticker studio (zero credentials required)**
 
-- 🌐 **在线透明贴图网页版（独立仓库 · 全运动支持 · 免安装 · 免凭据）**：👉 **[https://shiyangyu.com/sport-sticker/](https://shiyangyu.com/sport-sticker/)**（[techysy/sport-sticker](https://github.com/techysy/sport-sticker) · 支持骑行/跑步/徒步/游泳等，纯浏览器本地处理 FIT/GPX，无需 Strava API 凭据或服务器）
+- 🌐 **在线透明贴图网页版 / Chrome 扩展 / 小红书小工具（独立仓库 · 全运动支持 · 免凭据）**：👉 **[https://shiyangyu.com/sport-sticker/](https://shiyangyu.com/sport-sticker/)**（[techysy/sport-sticker](https://github.com/techysy/sport-sticker) · 统一维护独立网页版、Strava Chrome MV3 扩展与小红书透明贴图小工具；与本面板 `www/` 共享贴图核心）
 - 🏠 **全平台数据面板**：零依赖纯 Node.js 后端（ESM, Node ≥22.13, node:sqlite），一套代码多端部署：**飞牛 NAS (fnOS) / Docker / Windows·macOS·Linux 桌面托盘 / npm CLI** · [English README](./README.en.md)
 
 <p align="center">

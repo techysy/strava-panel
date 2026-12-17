@@ -7,7 +7,7 @@ Strava cycling data panel — credential management, auto token refresh, riding 
 [![Platform](https://img.shields.io/badge/Platform-fnOS%20%7C%20Docker%20%7C%20Windows%20%7C%20macOS%20%7C%20Linux-orange.svg)](#-quick-install)
 [![Strava API](https://img.shields.io/badge/API-Strava-orange.svg)](https://developers.strava.com/)
 
-> - 🌐 **Online Transparent Sticker Studio (Standalone Repo · All Sports · No API Keys Needed)**: 👉 **[https://shiyangyu.com/sport-sticker/](https://shiyangyu.com/sport-sticker/)** ([techysy/sport-sticker](https://github.com/techysy/sport-sticker) · cycling, running, hiking, swimming & more; 100% browser-local FIT/GPX)
+> - 🌐 **Online Sticker Studio, Chrome Extension & Minitool (Standalone Repo · All Sports · Zero Credentials)**: 👉 **[https://shiyangyu.com/sport-sticker/](https://shiyangyu.com/sport-sticker/)** ([techysy/sport-sticker](https://github.com/techysy/sport-sticker) · unified repo for the standalone web app, Strava Chrome MV3 extension & Xiaohongshu minitool; shares core modules with `www/`)
 > - 🏠 **Full Self-Hosted Panel**: One zero-dependency Node.js backend (ESM, Node ≥22.13, node:sqlite), deployed everywhere — fnOS / Docker / desktop tray / npm CLI.
 
 <p align="center">
